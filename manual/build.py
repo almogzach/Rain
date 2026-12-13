@@ -1,0 +1,619 @@
+#!/usr/bin/env python3
+# Builds the Rain for Clouds manual: one .dc.html artboard per A4 page, plus
+# canvas.json, under project/.
+import json, os, random, re, datetime
+# Run: python3 build.py  (writes project/, the artboards of the Rain manual
+# canvas, in the Design canvas format; render.py makes the PDF).
+
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'project')
+os.makedirs(OUT, exist_ok=True)
+
+VER = 'v0.1'
+NPAGES = 8
+GREEN, ORANGE, RED = '#2F9E61', '#D9822B', '#D64545'
+TINT = {GREEN: '#DDEFE4', ORANGE: '#F6E3CF', RED: '#F7DEDB'}
+GROUP = [GREEN, ORANGE, RED]
+KRED, KTEAL = '#E24A5C', '#2FA89B'
+
+HELMET = """<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#FBFAF7}
+a{color:#5d5a55}a:hover{color:#1c1b19}
+.n{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#5d5a55;font-weight:600}
+.f{font-size:14px;line-height:18px;font-weight:700;color:#1c1b19}
+.s{font-size:12px;line-height:16px;color:#3b3935}
+.cell{display:flex;flex-direction:column;align-items:center;text-align:center;gap:3px}
+.ld{display:inline-flex;align-items:center;gap:5px;font-size:12px;line-height:16px;font-weight:600;background:#ffffff;border:1px solid #c9c5bb;border-radius:6px;padding:2px 6px}
+.ld b{background:#1c1b19;color:#fff;border-radius:3px;padding:0 4px;font-size:10px;letter-spacing:.06em}
+.led{width:13px;height:13px;border-radius:50%;box-sizing:border-box;border:2px solid #c9c5bb}
+.chip{font-size:12px;line-height:15px;font-weight:600;background:#ffffff;border:1px solid #d8d4cb;border-radius:6px;padding:4px 2px;text-align:center}
+.h2{font-family:'Space Grotesk',Inter,sans-serif;font-size:20px;line-height:26px;font-weight:700}
+.box{background:#F1EFE9;border-radius:12px;padding:12px 16px;font-size:14px;line-height:20px}
+</style>
+</helmet>"""
+
+SCRIPT = """<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":794,"height":1123}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>"""
+
+
+def page(title, body):
+    return ('<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
+            '<title>%s</title>\n<script src="./support.js"></script>\n</head>\n<body>\n<x-dc>\n'
+            '%s\n%s\n</x-dc>\n%s\n</body>\n</html>\n' % (title, HELMET, body, SCRIPT))
+
+
+def frame(label, num, inner, gap=14):
+    return ('<div style="width: 794px; height: 1123px; box-sizing: border-box; padding: 44px 56px; '
+            'background: #FBFAF7; color: #1c1b19; font-family: Inter, system-ui, sans-serif; display: flex; '
+            'flex-direction: column; gap: %dpx">\n'
+            '  <div style="display: flex; justify-content: space-between; align-items: baseline">'
+            '<div class="n">%s</div><div class="n">%d / %d</div></div>\n%s\n</div>' % (gap, label, num, NPAGES, inner))
+
+
+def heading(title, intro=None, leds=None):
+    lead = ''
+    if leds is not None:
+        lead = '<div style="display: flex; gap: 6px; flex: none">%s</div>' % leds
+    h = ('<div style="display: flex; align-items: center; gap: 14px">%s<h1 style="margin: 0; font-family: '
+         "'Space Grotesk', Inter, sans-serif; font-size: 38px; line-height: 44px; font-weight: 700\">%s</h1></div>" % (lead, title))
+    if intro:
+        h += ('<p style="margin: 0; font-size: 15px; line-height: 22px; color: #3b3935">%s</p>' % intro)
+    return '<div style="display: flex; flex-direction: column; gap: 6px">%s</div>' % h
+
+
+def led(color=None, size=13, dim=False):
+    if color is None:
+        return '<div class="led" style="width: %dpx; height: %dpx"></div>' % (size, size)
+    op = '; opacity: .35' if dim else ''
+    return ('<div class="led" style="width: %dpx; height: %dpx; background: %s; border: none%s"></div>'
+            % (size, size, color, op))
+
+
+def leds(spec, size=13):
+    # spec: 4 items, each None (off), a color, or (color, 'dim')
+    out = []
+    for x in spec:
+        if isinstance(x, tuple):
+            out.append(led(x[0], size, dim=True))
+        else:
+            out.append(led(x, size))
+    return ''.join(out)
+
+
+def step_leds(index, size=7):
+    # The step display: light (index & 3), colour of its group.
+    spec = [None] * 4
+    spec[index & 3] = GROUP[(index >> 2) % 3]
+    return '<div style="display: flex; gap: 3px; justify-content: center">%s</div>' % leds(spec, size)
+
+
+def knob(size, color, name, title=None, sub=None, load=None, accent='#c9c5bb', muted=False):
+    border = 6 if color == '#ffffff' and size > 50 else 5
+    h = ['<div class="cell">',
+         '<div style="width: %dpx; height: %dpx; border-radius: 50%%; background: %s; border: %dpx solid #2b2a28; box-sizing: border-box"></div>' % (size, size, color, border),
+         '<div class="n">%s</div>' % name]
+    if title:
+        h.append('<div class="f"%s>%s</div>' % (' style="color: #5d5a55"' if muted else '', title))
+    if sub:
+        h.append('<div class="s">%s</div>' % sub)
+    if load:
+        h.append('<div class="ld" style="border-color: %s"><b>LOAD</b>%s</div>' % (accent, load))
+    h.append('</div>')
+    return ''.join(h)
+
+
+def panel_box(accent, top, bottom, extra=''):
+    return ('<div style="background: %s; border: 2px solid %s; border-radius: 16px; padding: 14px 20px; '
+            'display: flex; flex-direction: column; gap: 12px">'
+            '<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px">%s</div>'
+            '<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px">%s</div>%s</div>'
+            % (TINT[accent], accent, ''.join(top), ''.join(bottom), extra))
+
+
+def step_row(labels, highlight=None, cols=12, accent=GREEN, big=False):
+    cells = []
+    for i, lab in enumerate(labels):
+        style = ''
+        if highlight == i:
+            style = ' style="border: 2px solid %s; padding: 3px 1px"' % accent
+        fs = 15 if big else 13
+        cells.append('<div class="chip"%s><div style="font-size: %dpx; line-height: 18px; font-weight: 700">%s</div>%s</div>'
+                     % (style, fs, lab, step_leds(i)))
+    return ('<div style="display: grid; grid-template-columns: repeat(%d, minmax(0, 1fr)); gap: 4px">%s</div>'
+            % (cols, ''.join(cells)))
+
+
+def table(cols, header, rows, size=13):
+    out = ['<div style="display: grid; grid-template-columns: %s; font-size: %dpx; line-height: 18px; border-top: 1px solid #1c1b19">' % (cols, size)]
+    for h in header:
+        out.append('<div class="n" style="padding: 6px 8px 6px 0; border-bottom: 1px solid #cfcbc2">%s</div>' % h)
+    for r in rows:
+        for k, c in enumerate(r):
+            w = '; font-weight: 700' if k == 0 else ''
+            out.append('<div style="padding: 5px 8px 5px 0; border-bottom: 1px solid #e2dfd8%s">%s</div>' % (w, c))
+    out.append('</div>')
+    return ''.join(out)
+
+
+def two(a, b, gap=14):
+    return ('<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: %dpx">%s%s</div>' % (gap, a, b))
+
+
+def boxes(*items, cols=None):
+    cols = cols or len(items)
+    return ('<div style="display: grid; grid-template-columns: repeat(%d, minmax(0, 1fr)); gap: 12px">%s</div>'
+            % (cols, ''.join('<div class="box">%s</div>' % x for x in items)))
+
+
+def flow(items):
+    out = []
+    for i, (txt, col) in enumerate(items):
+        if i:
+            out.append('<span style="color: #8a867d">›</span>')
+        out.append('<span style="background: %s; border-radius: 8px; padding: 5px 8px">%s</span>' % (col, txt))
+    return ('<div style="display: flex; align-items: center; gap: 4px; flex-wrap: wrap; font-size: 12px; font-weight: 600">%s</div>' % ''.join(out))
+
+
+PITCH = lambda: knob(56, '#ffffff', 'Pitch', 'Key', 'always · noon = C')
+
+pages = {}
+
+# ---------------------------------------------------------------- cover
+mod = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'module.svg')).read()
+mod = mod.replace('aria-label="Sketch of the Clouds module running Overcast, with patch cables"',
+                  'aria-label="Sketch of the Clouds module running Rain, its four lights red, with patch cables"')
+for cx in ('130', '190'):
+    mod = re.sub(r'<circle cx="%s" cy="74" r="12" fill="#[0-9A-F]{6}"' % cx,
+                 '<circle cx="%s" cy="74" r="12" fill="%s"' % (cx, RED), mod)
+    mod = re.sub(r'<circle cx="%s" cy="74" r="6.5" fill="#[0-9A-F]{6}"' % cx,
+                 '<circle cx="%s" cy="74" r="6.5" fill="%s"' % (cx, RED), mod)
+for cx in ('160', '220'):
+    mod = mod.replace('<circle cx="%s" cy="74" r="6.5" fill="#FFFFFF"' % cx,
+                      '<circle cx="%s" cy="74" r="6.5" fill="#F2B8B3"' % cx)
+assert mod.count(RED) >= 4
+
+rnd = random.Random(7)
+streaks = []
+for _ in range(150):
+    x = rnd.uniform(-20, 820)
+    y = rnd.uniform(70, 515)
+    L = rnd.uniform(14, 34)
+    op = rnd.uniform(.3, .65)
+    streaks.append('<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke-opacity="%.2f"/>' % (x, y, x - .28 * L, y + L, op))
+clouds = []
+rnd = random.Random(3)
+x = -40
+while x < 840:
+    r = rnd.uniform(40, 72)
+    clouds.append('<circle cx="%.1f" cy="%.1f" r="%.1f"/>' % (x, rnd.uniform(36, 50), r))
+    x += r * rnd.uniform(.9, 1.3)
+rain_svg = ('<svg aria-hidden="true" width="794" height="680" viewBox="0 0 794 680" style="position: absolute; left: 0; top: 404px">'
+            '<g fill="#E6E2DA">%s<rect x="-20" y="0" width="834" height="48"/></g>'
+            '<g stroke="#7E98AE" stroke-width="2.2" stroke-linecap="round">%s</g></svg>' % (''.join(clouds), ''.join(streaks)))
+
+toc = ['The panel', 'Lanes', 'The generator', 'Scales', 'Delay and chorus', 'Reverb and master',
+       'Buttons, jacks and lights', 'Flashing and first steps']
+toc_html = ''.join('<div><span style="font-weight: 700; display: inline-block; width: 18px">%d</span>%s</div>' % (i + 1, t)
+                   for i, t in enumerate(toc))
+cover = ('<div style="position: relative; width: 794px; height: 1123px; box-sizing: border-box; padding: 52px 56px; background: #FBFAF7; color: #1c1b19; font-family: Inter, system-ui, sans-serif; overflow: hidden">\n'
+         '  %s\n'
+         '  <div style="position: relative; display: flex; justify-content: space-between; align-items: baseline"><div class="n">User manual</div><div class="n">Firmware %s</div></div>\n'
+         '  <h1 style="position: relative; margin: 34px 0 0; font-family: \'Space Grotesk\', Inter, sans-serif; font-weight: 700; letter-spacing: -0.03em; line-height: 1">'
+         '<span style="display: block; font-size: 128px; line-height: 120px">Rain</span>'
+         '<span style="display: block; margin-top: 8px; font-size: 46px; line-height: 50px; font-weight: 500; letter-spacing: -0.01em; color: #5d5a55">for Clouds</span></h1>\n'
+         '  <p style="position: relative; margin: 20px 0 0; max-width: 600px; font-size: 17px; line-height: 26px; color: #3b3935">Random notes in a scale, on four lanes with their own sounds, through delay, chorus and plate reverb: generative firmware for the Mutable Instruments Clouds module.</p>\n'
+         '  %s\n'
+         '  <div style="position: absolute; left: 56px; right: 56px; bottom: 52px; display: flex; flex-direction: column; gap: 12px">'
+         '<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px 24px; font-size: 13px; line-height: 18px; color: #1c1b19">%s</div>'
+         '<div style="font-size: 11px; line-height: 16px; color: #5d5a55">Rain is unofficial firmware. It is not made or endorsed by Mutable Instruments.</div></div>\n'
+         '</div>' % (rain_svg, VER, mod, toc_html))
+pages['Cover.dc.html'] = ('Cover', page('Rain for Clouds: user manual', cover))
+
+# ---------------------------------------------------------------- 1 panel
+def jack(name, text, out=False):
+    ring = ('background: #ffffff; border: 4px solid #1c1b19' if out else 'background: #1c1b19; border: 4px solid #b9b5ab')
+    return ('<div class="cell"><div style="width: 18px; height: 18px; border-radius: 50%%; %s; box-sizing: border-box"></div>'
+            '<div class="n">%s</div><div class="f" style="font-size: 12px; line-height: 16px">%s</div></div>' % (ring, name, text))
+
+def screen_card(color, spec, title, text):
+    return ('<div style="background: #ffffff; border: 2px solid %s; border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px">'
+            '<div style="display: flex; align-items: center; gap: 8px"><div style="display: flex; gap: 5px">%s</div>'
+            '<div style="font-family: \'Space Grotesk\', Inter, sans-serif; font-size: 16px; font-weight: 700">%s</div></div>'
+            '<p style="margin: 0; font-size: 13px; line-height: 18px">%s</p></div>' % (color, leds(spec, 11), title, text))
+
+panel = (
+    '<div style="background: #E9E7E1; border: 1px solid #d3d0c8; border-radius: 16px; padding: 14px 20px; display: flex; flex-direction: column; gap: 10px">'
+    '<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: start">'
+    '<div class="cell"><div style="width: 32px; height: 32px; border-radius: 50%%; background: #ffffff; border: 3px solid #b9b5ab; box-sizing: border-box; box-shadow: 0 0 0 3px #f3f1ec"></div><div class="n">Freeze button</div><div class="f">Tap: hold loops<br>Hold 1 s: reverse</div></div>'
+    '<div class="cell"><div style="display: flex; gap: 8px; height: 32px; align-items: center">%s</div><div class="n">4 lights</div><div class="f">Screen, lane and notes</div></div>'
+    '<div class="cell"><div style="width: 20px; height: 20px; margin: 6px 0; border-radius: 5px; background: #2b2a28"></div><div class="n">Mode · left button</div><div class="f">Red, green screens<br>Hold 1.5 s: octaves</div></div>'
+    '<div class="cell"><div style="width: 20px; height: 20px; margin: 6px 0; border-radius: 5px; background: #2b2a28"></div><div class="n">Load · pencil button</div><div class="f">Orange lanes<br>Hold + knob: 2nd job</div></div>'
+    '</div>' % leds([ORANGE, None, RED, GREEN], 14) +
+    '<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px">%s%s%s</div>' % (
+        knob(56, KRED, 'Position', 'Changes per screen'), knob(56, KTEAL, 'Size', 'Changes per screen'),
+        knob(56, '#ffffff', 'Pitch', 'Key, always')) +
+    '<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px">%s%s%s%s</div>' % (
+        knob(38, KRED, 'In gain', 'Audio input level', muted=True), knob(38, KRED, 'Density', 'Changes per screen'),
+        knob(38, KTEAL, 'Texture', 'Changes per screen'), knob(38, '#ffffff', 'Blend', 'Changes per screen')) +
+    '<div style="border-top: 1px solid #cfcbc2; padding-top: 10px; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); row-gap: 8px; column-gap: 8px">%s</div></div>' % ''.join([
+        jack('Freeze', 'Holds delay + reverb'), jack('Trig', 'Clock in'), jack('Pos', 'Adds to the knob'),
+        jack('Size', 'Lock CV'), jack('V/Oct', 'Moves the key'), jack('Blend', 'Range CV, all lanes'),
+        jack('In L', 'Audio in'), jack('In R', 'Audio in'), jack('Dens', 'Adds to the knob'),
+        jack('Text', 'Density CV, all lanes'), jack('Out L', 'Stereo out', True), jack('Out R', 'Stereo out', True)]))
+
+cards = ('<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px">%s%s%s</div>' % (
+    screen_card(ORANGE, [ORANGE, None, None, None], 'Orange: lanes',
+                'Tap <b>LOAD</b>; tap again for the next lane. Each lane has its own sound, rhythm and register. Page 2.'),
+    screen_card(RED, [(RED, 'dim'), RED, (RED, 'dim'), (RED, 'dim')], 'Red: generator',
+                'Tap <b>MODE</b> from a lane. Scale, lock, loop length, tempo: for all four lanes. Pages 3–4.'),
+    screen_card(GREEN, [GREEN, None, None, None], 'Green: effects',
+                'Tap <b>MODE</b> again, and again for the next page. 1 Delay · 2 Chorus · 3 Reverb · 4 Master. Pages 5–6.')))
+
+how = ('<div style="display: flex; flex-direction: column; gap: 8px"><div class="h2">How it plays</div>'
+       '<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 20px; font-size: 13px; line-height: 19px">'
+       '<div><b>A clock ticks.</b> Each pulse at TRIG is a tick. With no clock, the internal tempo ticks in 8th notes.</div>'
+       '<div><b>Each lane rolls a die.</b> On every step of its rate, a lane plays a note with the chance its density sets.</div>'
+       '<div><b>The note is random, in key.</b> Drawn around the lane\'s register, as far as its range allows, and snapped to the scale.</div>'
+       '<div><b>Lock remembers.</b> Each lane keeps its last draws in a loop. LOCK decides how much of the loop comes back.</div>'
+       '</div></div>')
+
+knobs_note = ('<div style="display: flex; gap: 14px; align-items: flex-start; background: #F1EFE9; border-radius: 12px; padding: 12px 16px">'
+              '<div style="flex: none; width: 26px; height: 26px; border-radius: 50%; background: #1c1b19; color: #ffffff; font-size: 14px; font-weight: 700; display: flex; align-items: center; justify-content: center">!</div>'
+              '<p style="margin: 0; font-size: 13px; line-height: 19px"><b>Knobs are relative.</b> After a screen, lane or LOAD change, a knob moves the setting from where it is, with no jump, and reaches the end together with the knob.</p></div>')
+
+sig = ('<div style="display: flex; flex-direction: column; gap: 8px"><div class="n">Signal path</div>%s</div>' % flow([
+    ('4 lanes', TINT[ORANGE]), ('Juno filter each', TINT[ORANGE]), ('Delay (per-lane sends)', TINT[GREEN]),
+    ('Chorus', TINT[GREEN]), ('Plate reverb', TINT[GREEN]), ('Master + limiter', TINT[GREEN]), ('Out', '#E9E7E1')]))
+
+p1 = frame('Rain for Clouds · firmware %s' % VER, 1,
+           heading('The panel', 'Rain plays random notes in a scale on four lanes, each with its own sound, from a clock at TRIG. PITCH sets the key; the other five knobs change job with the screen.')
+           + panel + cards + how + knobs_note + sig)
+pages['Main.dc.html'] = ('1 · The panel', page('Rain manual: the panel', p1))
+
+# ---------------------------------------------------------------- 2 lanes
+O = ORANGE
+lane_box = panel_box(O, [
+    knob(56, KRED, 'Position', 'Density', 'chance of a note per step · fully left = lane off', 'Rate', O),
+    knob(56, KTEAL, 'Size', 'Range', 'one note → ±2 octaves of the scale', 'Register', O),
+    PITCH()], [
+    knob(38, KRED, 'In gain', None, 'Audio input level'),
+    knob(38, KRED, 'Density', 'Filter', '250 Hz – 14.4 kHz', 'Attack', O),
+    knob(38, KTEAL, 'Texture', 'Timbre', 'DX7: voice 1–32', 'Release', O),
+    knob(38, '#ffffff', 'Blend', 'Character', 'DX7: brightness', 'Sound', O)])
+
+rates = ['÷16', '÷8', '÷6', '÷4', '÷3', '÷2', '×1', '×3/2', '×2', '×3', '×4', '×6']
+rate_block = ('<div style="display: flex; flex-direction: column; gap: 6px"><div style="display: flex; justify-content: space-between; align-items: baseline">'
+              '<div class="n">Rate: steps per clock tick (LOAD + POSITION)</div><div class="s">Register (LOAD + SIZE): C2 C3 <b>C4</b> C5 C6, PITCH at noon</div></div>%s'
+              '<div class="s">While you turn, the lights show the step (green 1–4, orange 5–8, red 9–12). Attack 1 ms – 8 s · release 30 ms – 12 s.</div></div>'
+              % step_row(rates, highlight=6, accent=O))
+
+sounds = [
+    ('1', 'Strings', 'Warm body → detuned, bright saws', 'Ensemble depth'),
+    ('2', 'Organ', '8 drawbar settings, flute → full', 'Rotary: off · slow · fast'),
+    ('3', 'Choir', 'Vowel oo → oh → ah → eh → ee', 'Deep chest → light head voice'),
+    ('4', 'FM', 'Ratio 1:1 warm → 1:7 glass', 'Brightness, then grit'),
+    ('5–12', 'DX7 banks', 'Voice 1–32 of the bank', 'Brightness · noon = as programmed'),
+]
+snd = ('<div style="display: flex; flex-direction: column; gap: 6px"><div style="display: flex; justify-content: space-between; align-items: baseline"><div class="h2">The 12 sounds (LOAD + BLEND)</div><div class="s">One voice per lane: a new note takes over</div></div>%s'
+       '<div class="s"><b>DX7 banks:</b> 5 bass and synth · 6 keys, mallets, bells · 7 organ, pads, strings · 8 orchestra · 9 electric pianos · 10–12 user banks 1–3 (for now they play the voices of 5–7).</div></div>'
+       % table('44px 120px minmax(0, 1.25fr) minmax(0, 1fr)', ['#', 'Sound', 'Texture · timbre', 'Blend · character'],
+               [[a, '<b>%s</b>' % b, c, d] for a, b, c, d in sounds], size=13))
+
+lights2 = ('<div style="display: flex; flex-direction: column; gap: 8px"><div class="h2">Lights</div>'
+           '<div style="display: flex; flex-direction: column; gap: 7px; font-size: 13px; line-height: 18px">'
+           '<div style="display: flex; align-items: center; gap: 10px"><div style="display: flex; gap: 5px; flex: none">%s</div><span><b>Orange</b> = the lane you are on (here lane 2)</span></div>'
+           '<div style="display: flex; align-items: center; gap: 10px"><div style="display: flex; gap: 5px; flex: none">%s</div><span>Each lane\'s light <b>flashes green</b> when it plays</span></div>'
+           '</div></div>' % (leds([None, O, None, None]), leds([GREEN, O, None, GREEN])))
+factory = ('<div style="display: flex; flex-direction: column; gap: 6px"><div class="h2">Factory lanes</div>%s</div>'
+           % table('20px minmax(0, 1fr) 34px 34px', ['', 'Sound', 'Reg.', 'Rate'],
+                   [['1', 'DX7 piano (VIC RHODES)', 'C3', '×1'], ['2', 'DX7 vibraphone (VIBE 1)', 'C4', '×2'],
+                    ['3', 'Strings, slow attack', 'C2', '÷4'], ['4', 'Choir, 1.5 s attack', 'C3', '÷8']], size=12))
+
+p2 = frame('Rain %s · orange screens' % VER, 2,
+           heading('Lanes', 'Tap LOAD. The orange light is the lane, 1 to 4; tap LOAD again for the next. Hold LOAD and turn a knob for its second job.',
+                   leds([O, None, None, None], 14))
+           + lane_box + rate_block + snd + two(lights2, factory), gap=13)
+pages['Lanes.dc.html'] = ('2 · Lanes', page('Rain manual: lanes', p2))
+
+# ---------------------------------------------------------------- 3 generator
+R = RED
+gen_box = panel_box(R, [
+    knob(56, KRED, 'Position', 'Scale', '12 scales: page 4', 'Tempo / clock ratio', R),
+    knob(56, KTEAL, 'Size', 'Lock', 'random · locked · shuffled', 'Dynamics', R),
+    PITCH()], [
+    knob(38, KRED, 'In gain', None, 'Audio input level'),
+    knob(38, KRED, 'Density', 'Steps', 'thins the scale', 'Gate', R),
+    knob(38, KTEAL, 'Texture', 'Loop length', '1 to 16 steps', 'Scatter', R),
+    knob(38, '#ffffff', 'Blend', 'Jitter', 'notes late, up to 45%', 'Filter env.', R)])
+
+dial = [('7:00', 'All new'), ('9:00', '≈ half from the loop'), ('11:00', 'Mostly the loop'), ('Noon', 'Locked loop'),
+        ('1:00', 'Locked, a few swapped'), ('3:00', 'Half shuffled'), ('5:00', 'Shuffled')]
+dial_html = ''.join('<div class="chip"%s>%s<br><b style="font-size: 13px">%s</b></div>' % (
+    ' style="background: %s; color: #ffffff; border-color: %s"' % (R, R) if t == 'Noon' else '', t, w) for t, w in dial)
+lock_block = ('<div style="display: flex; flex-direction: column; gap: 6px"><div class="n">Lock dial (SIZE): what each lane plays next</div>'
+              '<div style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px">%s</div>'
+              '<div class="s">Like Marbles\' DÉJÀ VU. Left of noon, new draws replace old ones in the loop; past noon, the locked notes come back in a new order. SIZE CV adds to the knob. Factory: 10 o\'clock, so phrases come and go.</div></div>' % dial_html)
+
+lengths = ['1', '2', '3', '4', '5', '6', '7', '8', '10', '12', '14', '16']
+len_block = ('<div style="display: flex; flex-direction: column; gap: 6px"><div class="n">Loop length (TEXTURE): steps each lane remembers</div>%s</div>'
+             % step_row(lengths, highlight=7, accent=R))
+
+clock = ('<b>Clock.</b> Patch a clock into <b>TRIG</b>: each pulse is a tick. Rain follows it after two pulses; with no pulse for about two ticks (4 s at most) the internal tempo takes over. '
+         '<b>LOAD + POSITION</b> sets the ratio to the clock, ÷4 ÷3 ÷2 <b>×1</b> ×2 ×3 ×4, or with no clock the tempo, 30–180 BPM in 8th notes.')
+hold = ('<b>Hold.</b> Tap <b>FREEZE</b>: every lane repeats its loop as it is, whatever LOCK says (FREEZE light on). Tap again to let new notes in.<br>'
+        '<b>Second jobs.</b> Dynamics: random loudness per note. Gate: note length, as part of the step. Scatter: random stereo place per note. Filter env.: each note opens its lane\'s filter.')
+
+note_flow = ('<div style="display: flex; flex-direction: column; gap: 8px"><div class="n">How a note is made</div>%s</div>' % flow([
+    ('Tick: TRIG or tempo', '#E9E7E1'), ('Lane rate', TINT[O]), ('Density: play or rest', TINT[O]),
+    ('Lock: new or from the loop', TINT[R]), ('Range around the register', TINT[O]), ('Snap to the scale', TINT[R]),
+    ('Jitter · gate · dynamics · scatter', TINT[R])]))
+
+lights3 = ('<div style="display: flex; align-items: center; gap: 12px; font-size: 13px; line-height: 18px">'
+           '<div style="display: flex; gap: 5px; flex: none">%s</div><span>On this screen the four lights glow <b>dim red</b> and <b>flash red</b> as each lane plays. '
+           'A stepped knob (scale, length, ratio) shows its step for a moment instead.</span></div>' % leds([(R, 'dim'), R, (R, 'dim'), R]))
+
+p3 = frame('Rain %s · red screen' % VER, 3,
+           heading('The generator', 'Tap MODE from a lane. These knobs make the music for all four lanes: which notes, how often they repeat, and when they land.',
+                   leds([(R, 'dim'), R, (R, 'dim'), (R, 'dim')], 14))
+           + gen_box + lock_block + len_block + two('<div class="box" style="font-size: 13px; line-height: 19px">%s</div>' % clock,
+                                                   '<div class="box" style="font-size: 13px; line-height: 19px">%s</div>' % hold)
+           + note_flow + lights3, gap=13)
+pages['Generator.dc.html'] = ('3 · The generator', page('Rain manual: the generator', p3))
+
+# ---------------------------------------------------------------- 4 scales
+NOTE_NAMES = {0: 'C', 1: 'D♭', 2: 'D', 3: 'E♭', 4: 'E', 5: 'F', 6: 'F♯', 7: 'G', 8: 'A♭', 9: 'A', 10: 'B♭', 11: 'B'}
+SCALES = [
+    ('Major', [0, 7, 4, 2, 9, 11, 5], {}, 'Bright and settled'),
+    ('Dorian', [0, 7, 3, 10, 2, 9, 5], {}, 'Minor, raised sixth · factory'),
+    ('Phrygian', [0, 7, 3, 1, 10, 8, 5], {}, 'Minor, flat second: dark'),
+    ('Lydian', [0, 7, 4, 6, 11, 2, 9], {}, 'Major, raised fourth: floating'),
+    ('Mixolydian', [0, 7, 4, 10, 2, 9, 5], {}, 'Major, flat seventh'),
+    ('Minor', [0, 7, 3, 10, 5, 8, 2], {}, 'Natural minor (Aeolian)'),
+    ('Harmonic minor', [0, 7, 3, 11, 8, 2, 5], {}, 'Minor, raised seventh'),
+    ('Major pentatonic', [0, 7, 4, 2, 9], {}, 'Five notes, no half steps'),
+    ('Minor pentatonic', [0, 7, 3, 10, 5], {}, 'Five notes, minor'),
+    ('Hijaz', [0, 7, 4, 1, 8, 10, 5], {}, 'Phrygian dominant'),
+    ('In-sen', [0, 7, 5, 1, 10], {}, 'Japanese five-note scale'),
+    ('Whole tone', [0, 4, 8, 2, 6, 10], {8: 'G♯', 10: 'A♯'}, 'Six whole steps, no pull'),
+]
+BLACK = {1, 3, 6, 8, 10}
+rows = []
+for k, (name, notes, spell, desc) in enumerate(SCALES):
+    rank = {n: i for i, n in enumerate(notes)}
+    cells = []
+    for pc in range(12):
+        nm = spell.get(pc, NOTE_NAMES[pc])
+        if pc == 6 and name in ('Hijaz',):
+            nm = 'G♭'
+        if pc in rank:
+            r = rank[pc]
+            if r == 0:
+                st = 'background: #1c1b19; color: #ffffff; border: 1px solid #1c1b19'
+            elif r <= 2:
+                st = 'background: %s; color: #ffffff; border: 1px solid %s' % ('#B23A3A', '#B23A3A')
+            else:
+                st = 'background: #F4CFCB; color: #1c1b19; border: 1px solid #E2A8A2'
+            cells.append('<div style="height: 26px; border-radius: 4px; %s; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center">%s</div>' % (st, nm))
+        else:
+            bg = '#E4E1DA' if pc in BLACK else '#ffffff'
+            cells.append('<div style="height: 26px; border-radius: 4px; background: %s; border: 1px solid #dcd8cf"></div>' % bg)
+    order = ' '.join(spell.get(n, NOTE_NAMES[n]) for n in notes)
+    rows.append(
+        '<div style="display: grid; grid-template-columns: 36px 196px 300px minmax(0, 1fr); gap: 10px; align-items: center; padding: 5px 0; border-bottom: 1px solid #e2dfd8">'
+        '<div style="display: flex; flex-direction: column; align-items: center; gap: 3px"><div style="font-size: 15px; font-weight: 700">%d</div>%s</div>'
+        '<div><div style="font-size: 14px; line-height: 18px; font-weight: 700">%s</div><div class="s">%s</div></div>'
+        '<div style="display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 2px">%s</div>'
+        '<div style="font-size: 12px; line-height: 16px; color: #3b3935">%s</div></div>'
+        % (k + 1, step_leds(k, 6), name, desc, ''.join(cells), order))
+
+scale_head = ('<div style="display: grid; grid-template-columns: 36px 196px 300px minmax(0, 1fr); gap: 10px; border-bottom: 1px solid #1c1b19; padding-bottom: 5px">'
+              '<div class="n">Step</div><div class="n">Scale</div><div class="n">Notes from C (C to B)</div><div class="n">Strong → weak</div></div>')
+legend = ('<div style="display: flex; gap: 16px; align-items: center; flex-wrap: wrap; font-size: 12px; line-height: 16px; color: #3b3935">'
+          '<span style="display: inline-flex; align-items: center; gap: 6px"><span style="width: 14px; height: 14px; border-radius: 3px; background: #1c1b19; display: inline-block"></span>Root</span>'
+          '<span style="display: inline-flex; align-items: center; gap: 6px"><span style="width: 14px; height: 14px; border-radius: 3px; background: #B23A3A; display: inline-block"></span>Strong: fifth and third (kept longest by STEPS)</span>'
+          '<span style="display: inline-flex; align-items: center; gap: 6px"><span style="width: 14px; height: 14px; border-radius: 3px; background: #F4CFCB; border: 1px solid #E2A8A2; box-sizing: border-box; display: inline-block"></span>Colour notes</span></div>')
+
+steps_chips = [('7:00–9:00', '7 notes', 'C D E♭ F G A B♭'), ('10:00', '6', 'no F'), ('11:00', '5', 'no A'),
+               ('Noon–1:00', '4', 'C E♭ G B♭'), ('2:00', '3', 'C E♭ G'), ('3:00', '2', 'C G'), ('4:00–5:00', '1', 'C')]
+steps_html = ''.join('<div class="chip">%s<br><b style="font-size: 14px">%s</b><div style="font-weight: 500; font-size: 11px">%s</div></div>' % c for c in steps_chips)
+steps_block = ('<div style="display: flex; flex-direction: column; gap: 6px"><div class="n">Steps (DENSITY on the red screen), Dorian from C</div>'
+               '<div style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px">%s</div>'
+               '<div class="s">STEPS drops the weakest notes first, from the right of the last column, down to the root alone. Factory: about 10:30, Dorian without its F.</div></div>' % steps_html)
+
+key_boxes = boxes('<b>The key.</b> PITCH moves the root in semitones, ±2 octaves, C at noon. Hold MODE 1.5 s and it moves in octaves (two green blinks on, two red off). V/OCT adds on top, so a sequencer can walk the key.',
+                  '<b>Playing with others.</b> Give a quantizer, Rings\' sequencer or a keyboard the same scale and root, and send the same transpose CV to Rain\'s V/OCT, so everything changes key together.')
+
+p4 = frame('Rain %s · red screen' % VER, 4,
+           heading('Scales', 'On the red screen, POSITION picks one of 12 scales. While you turn it the lights show the step: which light is the place in its group, the colour is the group (green 1–4, orange 5–8, red 9–12).')
+           + '<div style="display: flex; flex-direction: column; gap: 0">%s%s</div>' % (scale_head, ''.join(rows))
+           + legend + steps_block + key_boxes, gap=12)
+pages['Scales.dc.html'] = ('4 · Scales', page('Rain manual: scales', p4))
+
+# ---------------------------------------------------------------- 5 delay + chorus
+G = GREEN
+def fx_box(cells_top, cells_bottom, extra=''):
+    return panel_box(G, cells_top, cells_bottom, extra)
+
+def fx_title(n, name):
+    spec = [None] * 4
+    spec[n - 1] = G
+    return ('<div style="display: flex; align-items: center; gap: 12px"><div style="display: flex; gap: 6px">%s</div>'
+            '<h1 style="margin: 0; font-family: \'Space Grotesk\', Inter, sans-serif; font-size: 30px; line-height: 36px; font-weight: 700">Page %d · %s</h1></div>' % (leds(spec, 13), n, name))
+
+delay_box = fx_box([
+    knob(46, KRED, 'Position', 'Time', '¼ to 6 ticks, always in time'),
+    knob(46, KTEAL, 'Size', 'Feedback', 'repeats: see the dial'),
+    knob(46, '#ffffff', 'Pitch', 'Key', 'always', muted=True)], [
+    knob(34, KRED, 'Density', 'Tone', 'bass ↔ treble · noon flat'),
+    knob(34, KTEAL, 'Texture', 'Wow &amp; flutter', 'left clean · wow · flutter'),
+    knob(34, '#ffffff', 'Blend', 'Echo level', 'how loud the echoes return'),
+    '<div class="cell"><div class="ld" style="border-color: %s; margin-top: 6px"><b>LOAD</b>+ knob: send</div><div class="s">the 4 knobs left of it: lanes 1–4 · BLEND: input</div></div>' % G])
+dtimes = ['¼', '⅓', '½', '⅔', '¾', '1', '1⅓', '1½', '2', '3', '4', '6']
+dtime_block = ('<div style="display: flex; flex-direction: column; gap: 5px"><div class="n">Delay time in ticks (POSITION)</div>%s'
+               '<div class="s">A tick = a TRIG pulse after the clock ratio, or an 8th note of the internal tempo. Over 1 s: halved until it fits.</div></div>'
+               % step_row(dtimes, highlight=7, accent=G, big=True))
+fb = [('7:00', '0'), ('8:00', '1'), ('9:00', '2'), ('10:00', '3'), ('11:00', '4'), ('Noon', '6'), ('1:00', '11'), ('2:00', '∞')]
+fb_html = ''.join('<div class="chip"%s>%s<br><b style="font-size: 15px">%s</b></div>' % (
+    ' style="background: %s; color: #ffffff; border-color: %s"' % (G, G) if v == '∞' else '', t, v) for t, v in fb)
+fb_block = ('<div style="display: flex; flex-direction: column; gap: 5px"><div class="n">Feedback dial: repeats you hear</div>'
+            '<div style="display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 4px">%s</div></div>' % fb_html)
+sends = ('<div class="box" style="font-size: 13px; line-height: 19px; display: flex; gap: 12px; align-items: flex-start"><div style="display: flex; gap: 5px; flex: none; padding-top: 3px">%s</div>'
+         '<div><b>Sends.</b> Hold LOAD here: the lights show each lane\'s send, green (brighter = more) or dim red (out). Factory: piano, vibes, input in.</div></div>'
+         % leds([G, G, (R, 'dim'), (R, 'dim')], 12))
+rev = ('<div class="box" style="font-size: 13px; line-height: 19px"><b>Reverse.</b> Hold FREEZE 1 s (two green blinks on, two red off). '
+       '<b>FREEZE jack:</b> holds delay and reverb while high.</div>')
+
+chorus_box = fx_box([
+    knob(46, KRED, 'Position', 'Rate', 'speed of the sweep'),
+    knob(46, KTEAL, 'Size', 'Depth', 'how wide it swirls'),
+    knob(46, '#ffffff', 'Pitch', 'Key', 'always', muted=True)], [
+    knob(34, KRED, 'Density', 'Tone', 'dark ↔ bright · noon flat'),
+    knob(34, KTEAL, 'Texture', 'Mode', '4 steps, below'),
+    knob(34, '#ffffff', 'Blend', 'Dry / wet', 'fully left = chorus off'),
+    '<div></div>'])
+modes = ('<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px">%s</div>' % ''.join(
+    '<div style="background: #ffffff; border: 1px solid #b9d9c5; border-radius: 8px; padding: 6px 10px; font-size: 12px; line-height: 16px"><b style="font-size: 13px">%s</b><br>%s</div>' % m
+    for m in [('I', 'Slow and wide: the classic Juno pad sound.'), ('II', 'Faster and deeper. More movement.'),
+              ('I + II', 'Fast and shallow: a shimmering vibrato.'), ('Ensemble', 'Three voices. Richest, string-machine wide.')]))
+
+p5 = frame('Rain %s · green screens' % VER, 5,
+           fx_title(1, 'Delay') + delay_box + dtime_block + fb_block + two(sends, rev, gap=12)
+           + '<div style="border-top: 1px solid #cfcbc2"></div>'
+           + fx_title(2, 'Chorus') + chorus_box + modes
+           + '<div class="s">The chorus works on every lane and on the echoes. Factory: a little (BLEND at 15%).</div>', gap=11)
+pages['Effects1.dc.html'] = ('5 · Delay and chorus', page('Rain manual: delay and chorus', p5))
+
+# ---------------------------------------------------------------- 6 reverb + master
+rev_box = fx_box([
+    knob(52, KRED, 'Position', 'Pre-delay', '0 → 120 ms · noon 42 ms'),
+    knob(52, KTEAL, 'Size', 'Decay', '0.8 s → 20 s · noon 4 s'),
+    knob(52, '#ffffff', 'Pitch', 'Key', 'always', muted=True)], [
+    knob(34, KRED, 'Density', 'Tone', 'dark ↔ thin · noon natural'),
+    knob(34, KTEAL, 'Texture', 'Modulation', 'still → gently moving tail'),
+    knob(34, '#ffffff', 'Blend', 'Dry / wet', 'noon = equal mix'),
+    '<div></div>'])
+tone = ('<div style="display: flex; flex-direction: column; gap: 5px"><div class="n">Tone knob</div>'
+        '<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">%s</div>'
+        '<div class="s">A Lexicon-style plate on every lane, the echoes and the input. The FREEZE jack holds its tail while the gate is high. Factory: long (decay 0.7) and 42%% wet.</div></div>' % ''.join(
+            '<div style="background: #ffffff; border: 1px solid #b9d9c5; border-radius: 8px; padding: 6px 10px; font-size: 12px; line-height: 16px"><b>%s</b><br>%s</div>' % t
+            for t in [('Left · dark', 'highs rolled off, down to 1.2 kHz'), ('Noon · natural', 'soft top at 8 kHz, full bass'),
+                      ('Right · thin and airy', 'open top, bass cut up to 600 Hz')]))
+master_box = fx_box([
+    knob(52, KRED, 'Position', 'Volume', 'noon normal · right +6 dB'),
+    knob(52, KTEAL, 'Size', 'Width', 'left mono · noon as is · right wider'),
+    knob(52, '#ffffff', 'Pitch', 'Key', 'always', muted=True)], [
+    knob(34, KRED, 'Density', 'DJ filter', 'left low-pass · noon off · right high-pass'),
+    knob(34, KTEAL, 'Texture', 'Tape', 'left clean · warmth, saturation, hiss'),
+    knob(34, '#ffffff', 'Blend', 'Global dry / wet', 'left dry lanes · right all effects'),
+    '<div></div>'])
+mboxes = boxes('<b>Never clips.</b> A limiter at the very end catches peaks, so even full volume and full tape stay clean at the output.',
+               '<b>One-knob bypass.</b> Turn Global dry / wet fully left to hear the dry lanes. The delay, chorus and reverb keep their own settings.')
+p6 = frame('Rain %s · green screens' % VER, 6,
+           fx_title(3, 'Reverb') + rev_box + tone + '<div style="border-top: 1px solid #cfcbc2"></div>'
+           + fx_title(4, 'Master') + master_box + mboxes, gap=13)
+pages['Effects2.dc.html'] = ('6 · Reverb and master', page('Rain manual: reverb and master', p6))
+
+# ---------------------------------------------------------------- 7 reference
+btn = table('118px minmax(0, 1fr) minmax(0, 1fr)', ['Button', 'Tap', 'Hold'], [
+    ['LOAD<div style="font-weight: 400; color: #5d5a55; font-size: 12px">pencil button</div>', 'Lanes; tap again for the next lane', '+ turn a knob: its second job (and the delay sends on delay page 1)'],
+    ['MODE<div style="font-weight: 400; color: #5d5a55; font-size: 12px">left button</div>', 'Lanes → generator → effects 1, 2, 3, 4 → generator', '1.5 s: octave lock (PITCH steps in octaves)'],
+    ['FREEZE', 'Hold the loops on / off', '1 s: reverse delay on / off'],
+    ['FREEZE + LOAD', 'Save everything: lanes, generator, effects', ''],
+    ['At power-on', 'Hold LOAD: V/OCT calibration (page 8)', 'Hold MODE: CPU meter'],
+])
+jacks = table('86px minmax(0, 1fr) 86px minmax(0, 1fr)', ['Jack', 'Does', 'Jack', 'Does'], [
+    ['TRIG', 'Clock in: each pulse is a tick', 'V/OCT', 'Moves the key (adds to PITCH)'],
+    ['FREEZE', 'Holds delay and reverb while high', 'SIZE', 'Lock (adds to LOCK)'],
+    ['TEXTURE', 'Density of every lane', 'BLEND', 'Range of every lane'],
+    ['POS, DENS', 'Add to their knob, whatever its job', 'IN L / R', 'Audio through the effects'],
+])
+def lcard(spec, text, border='#d8d4cb'):
+    return ('<div style="background: #ffffff; border: 1px solid %s; border-radius: 12px; padding: 9px 12px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 18px">'
+            '<div style="display: flex; gap: 5px">%s</div><div>%s</div></div>' % (border, spec, text))
+light_cards = ('<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">%s</div>' % ''.join([
+    lcard(leds([GREEN, O, None, GREEN]), '<b>Lane screen.</b> Orange = your lane; green flashes = notes playing.'),
+    lcard(leds([(R, 'dim'), R, (R, 'dim'), R]), '<b>Generator.</b> Dim red, flashing red with each lane\'s notes.'),
+    lcard(leds([None, G, None, None]), '<b>Effects.</b> One steady green light = the page (here 2, chorus).'),
+    lcard(leds([G, G, (R, 'dim'), (R, 'dim')]), '<b>Delay sends,</b> while LOAD is held on page 1: green = sent, dim red = out.'),
+    lcard(leds([None, None, O, None]), '<b>A step,</b> for a moment while a stepped knob turns: light 3 orange = step 7.'),
+    lcard(leds([O, O, O, O]), '<b>Saved.</b> Four orange blinks after FREEZE + LOAD.'),
+    lcard(leds([G, G, G, G]), '<b>Switched on</b> (octave lock, reverse): two green blinks. <b>Off:</b> two red.'),
+    lcard('<div style="width: 12px; height: 12px; border-radius: 50%; border: 2px solid #1c1b19; box-sizing: border-box"></div><span class="n" style="margin-left: 4px">Freeze light</span>',
+          '<b>On</b> = the loops are held, or the FREEZE jack is high.'),
+]))
+boot = ('<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px">%s</div>' % ''.join([
+    lcard(leds([R, R, R, R]) + '<span style="color: #8a867d; margin: 0 2px">›</span>' + leds([G, G, G, G]), '<b>Red fill, green flashes.</b> Rain is running (Overcast\'s fill is green).', G),
+    lcard(leds([O, O, O, O]), '<b>Orange flashes.</b> No V/OCT calibration found: running on defaults.', O),
+    lcard(leds([R, R, R, R]), '<b>Red blinking, 3 s.</b> The firmware failed its check: flash the WAV again.', R),
+]))
+p7 = frame('Rain %s · reference' % VER, 7,
+           heading('Buttons, jacks and lights') + btn
+           + '<div class="s">Turning a knob while holding LOAD or MODE cancels that button\'s tap.</div>'
+           + '<div class="h2">Jacks</div>' + jacks
+           + '<div class="h2">What the lights mean</div>' + light_cards
+           + '<div class="h2">At power-on</div>' + boot, gap=11)
+pages['Reference.dc.html'] = ('7 · Buttons, jacks and lights', page('Rain manual: buttons, jacks and lights', p7))
+
+# ---------------------------------------------------------------- 8 flashing
+def fstep(n, text, spec=None, bad=False):
+    dot = '#D64545' if bad else '#1c1b19'
+    right = '<div style="display: flex; gap: 4px; flex: none">%s</div>' % leds(spec, 12) if spec else ''
+    return ('<div style="display: flex; align-items: center; gap: 12px; padding: 7px 0; border-bottom: 1px solid #e2dfd8; font-size: 13px; line-height: 18px">'
+            '<div style="flex: none; width: 22px; height: 22px; border-radius: 50%%; background: %s; color: #ffffff; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center">%s</div>'
+            '<div style="flex: 1">%s</div>%s</div>' % (dot, n, text, right))
+flash = ('<div style="display: flex; flex-direction: column"><div style="border-bottom: 1px solid #1c1b19; padding-bottom: 4px" class="h2">Flashing the WAV</div>%s</div>' % ''.join([
+    fstep(1, 'Unpatch everything. Connect a phone or computer output to <b>IN L</b>. Wired, notifications muted, no EQ.'),
+    fstep(2, 'Hold <b>FREEZE</b> while powering on. The FREEZE light blinks slowly: it\'s waiting.'),
+    fstep(3, 'Play <b>Rain v0.1-beta2 firmware.wav</b> (about 2 min) at about 75% volume. Aim for <b>2–3 lights</b>, orange at most. Trim with IN GAIN.', [G, G, O, None]),
+    fstep(4, 'Let it play to the end. The module restarts by itself: a <b>red fill, then green flashes</b> = Rain is in.', [G, G, G, G]),
+    fstep('!', 'Four <b>red</b> blinks = the signal was too weak or noisy. Press FREEZE, adjust the level, play again.', [R, R, R, R], bad=True),
+]))
+after = ('<div class="s" style="font-size: 13px; line-height: 19px">Rain keeps your V/OCT calibration (shared with Clouds and Overcast). It starts from its own factory sound; its first save (FREEZE + LOAD) replaces Overcast\'s saved sounds. To go back, flash Overcast\'s WAV the same way.</div>')
+def card(title, body):
+    return ('<div style="background: #ffffff; border: 1px solid #d8d4cb; border-radius: 12px; padding: 12px 16px; display: flex; flex-direction: column; gap: 6px">'
+            '<div class="h2" style="font-size: 18px; line-height: 24px">%s</div><div style="font-size: 13px; line-height: 19px; display: flex; flex-direction: column; gap: 4px">%s</div></div>' % (title, body))
+first = card('First five minutes', ''.join('<div><b>%d.</b> %s</div>' % (i + 1, t) for i, t in enumerate([
+    'Patch OUT L and OUT R to your mixer. Rain plays at once: piano, vibes, strings and choir in C dorian, 73 BPM.',
+    'Patch a clock into <b>TRIG</b>. The lanes and the delay lock to it.',
+    'Tap <b>MODE</b> (red screen). Turn POSITION for a scale, SIZE to noon to lock a phrase. Tap FREEZE to hold it.',
+    'Tap <b>LOAD</b> for the lanes. Hold LOAD and turn BLEND to change a lane\'s sound.',
+    'Like it? <b>FREEZE + LOAD</b> saves everything.'])))
+cal = card('V/OCT calibration', ''.join('<div><b>%d.</b> %s</div>' % (i + 1, t) for i, t in enumerate([
+    'Unpatch all but V/OCT.', 'Hold <b>LOAD</b> at power-on: lights 1–2 blink orange.',
+    'Send <b>1 V</b>, tap LOAD. All four blink orange.', 'Send <b>3 V</b>, tap LOAD. Green = saved; red = nothing changed.'])))
+rings = card('Playing with other modules', ''.join('<div>%s</div>' % t for t in [
+    '<b>Rain into Rings:</b> Rain\'s OUT into Rings\' IN. Rain\'s notes make Rings\' strings ring along; tune Rings to Rain\'s key.',
+    '<b>Rings into Rain:</b> into IN L/R, through Rain\'s chorus and reverb. Hold LOAD and turn BLEND on delay page 1 to send it to the delay.',
+    '<b>Same clock</b> into TRIG and your sequencer, and the <b>same transpose CV</b> into V/OCT on both. Clouds has no CV outputs, so Rain can\'t send its notes as CV.']))
+cpu = ('<div style="display: flex; gap: 14px; align-items: center; background: #ffffff; border: 1px solid #d8d4cb; border-radius: 12px; padding: 10px 16px; font-size: 13px; line-height: 19px">'
+       '<div style="display: flex; gap: 4px; flex: none">%s</div><div><b>CPU meter.</b> Hold MODE at power-on: the lights fill with the processor load, green under 50%%, orange to 75%%, red above. Tap MODE to leave. '
+       'Past 85%% Rain fades out the quietest lane\'s note to stay smooth.</div></div>' % leds([G, G, G, None], 12))
+p8 = frame('Rain %s · getting started' % VER, 8,
+           heading('Flashing and first steps') + flash + after + two(first, cal) + rings + cpu, gap=12)
+pages['Flashing.dc.html'] = ('8 · Flashing and first steps', page('Rain manual: flashing and first steps', p8))
+
+# ---------------------------------------------------------------- canvas.json
+order = ['Cover.dc.html', 'Main.dc.html', 'Lanes.dc.html', 'Generator.dc.html', 'Scales.dc.html',
+         'Effects1.dc.html', 'Effects2.dc.html', 'Reference.dc.html', 'Flashing.dc.html']
+pos = {'Cover.dc.html': (-874, 0), 'Main.dc.html': (0, 0), 'Lanes.dc.html': (874, 0), 'Generator.dc.html': (1748, 0),
+       'Scales.dc.html': (2622, 0), 'Effects1.dc.html': (0, 1243), 'Effects2.dc.html': (874, 1243),
+       'Reference.dc.html': (1748, 1243), 'Flashing.dc.html': (2622, 1243)}
+boards = {}
+for name in order:
+    x, y = pos[name]
+    boards[name] = {'x': x, 'y': y, 'w': 794, 'h': 1123, 'title': pages[name][0], 'paper': 'a4'}
+canvas = {'v': 3, 'createdOnFiles': {'v': 1, 'at': datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')},
+          'title': 'Rain for Clouds user manual', 'launch': {'view': 'canvas'}, 'pages': [], 'boards': boards,
+          'order': order, 'notes': {}, 'designSystems': []}
+if not os.path.exists(os.path.join(OUT, 'canvas.json')):
+    json.dump(canvas, open(os.path.join(OUT, 'canvas.json'), 'w'), ensure_ascii=False)
+for name in order:
+    open(os.path.join(OUT, name), 'w').write(pages[name][1])
+print('wrote', len(order), 'artboards')

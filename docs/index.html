@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Download Rain for Clouds</title>
+<meta name="description" content="Download Rain, a generative firmware for the Mutable Instruments Clouds module: the firmware WAV, the user manual and a demo.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121315);--ink:light-dark(#17181a,#ecebe7);--mute:light-dark(#5b5e64,#a2a5ab);--line:light-dark(#e2e3e5,#2c2e33);--card:light-dark(#f4f4f3,#1b1c1f);--plate:#1c1d20;--plate-ink:#eceae4;--plate-mute:#a9acb2;--focus:#3d8bfd}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,"Segoe UI",system-ui,sans-serif}
+a{color:inherit}
+a:focus-visible,.btn:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.band{padding:clamp(28px,5vw,64px) max(5vw,16px)}
+.wrap{max-width:1040px;margin:0 auto}
+.top{background:var(--plate);color:var(--plate-ink)}
+.top .wrap{display:grid;grid-template-columns:1fr auto;gap:40px;align-items:center}
+h1{margin:0;font-family:"Barlow Semi Condensed",sans-serif;font-weight:700;font-size:clamp(36px,6vw,60px);line-height:1.05}
+.top p{margin:12px 0 0;max-width:560px;color:var(--plate-mute);font-size:18px}
+.tag{display:inline-block;margin-top:18px;padding:6px 12px;border:1px solid #3a3c42;border-radius:999px;font-size:15px}
+.tag b{color:#ef6b6b}
+.cover{width:220px;border-radius:10px;display:block;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px;display:flex;flex-direction:column;gap:10px}
+.card h2{margin:0;font-family:"Barlow Semi Condensed",sans-serif;font-weight:700;font-size:24px}
+.card p{margin:0;color:var(--mute)}
+.meta{font-size:14px;color:var(--mute)}
+.btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:auto;padding-top:8px}
+.btn{min-height:44px;display:inline-flex;align-items:center;padding:0 18px;border-radius:10px;border:1px solid var(--line);background:var(--bg);text-decoration:none;font-weight:600}
+.btn.main{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+audio{width:100%;margin-top:auto}
+h3{margin:0 0 14px;font-family:"Barlow Semi Condensed",sans-serif;font-weight:700;font-size:26px}
+ol,ul{margin:0;padding-left:22px;display:grid;gap:8px;max-width:760px}
+.note{margin:16px 0 0;color:var(--mute);max-width:760px}
+.what{margin-top:36px}
+footer{border-top:1px solid var(--line)}
+footer p{margin:0 0 6px;font-size:15px;color:var(--mute)}
+@media (max-width:820px){.grid{grid-template-columns:1fr}.top .wrap{grid-template-columns:1fr}.cover{display:none}}
+</style>
+</head>
+<body>
+<header class="band top">
+ <div class="wrap">
+  <div>
+   <h1>Rain for Clouds</h1>
+   <p>Random notes in a scale, on four lanes with their own sounds, through delay, chorus and plate reverb: generative firmware for the Mutable Instruments Clouds module.</p>
+   <span class="tag">Latest version <b>v0.1 beta 2</b></span>
+  </div>
+  <img class="cover" src="img/cover.png" alt="Cover of the Rain manual: a sketch of the Clouds module with red lights, in the rain">
+ </div>
+</header>
+
+<main class="band">
+ <div class="wrap">
+  <div class="grid">
+   <section class="card" aria-labelledby="fw">
+    <h2 id="fw">Firmware</h2>
+    <p>The audio file you play into Clouds to install Rain.</p>
+    <span class="meta">Rain-v0.1-beta2-firmware.wav · 2 min 8 s · 12.3 MB</span>
+    <div class="btns"><a class="btn main" href="Rain-v0.1-beta2-firmware.wav" download="Rain-v0.1-beta2-firmware.wav">Download WAV</a></div>
+   </section>
+   <section class="card" aria-labelledby="man">
+    <h2 id="man">User manual</h2>
+    <p>Panel, lanes, the generator, the 12 scales, effects, buttons and lights, flashing.</p>
+    <span class="meta">PDF · 9 pages · 630 KB</span>
+    <div class="btns">
+     <a class="btn main" href="Rain-v0.1-beta2-manual.pdf" download="Rain-v0.1-beta2-manual.pdf">Download PDF</a>
+     <a class="btn" href="Rain-v0.1-beta2-manual.pdf" target="_blank" rel="noopener">Open</a>
+    </div>
+   </section>
+   <section class="card" aria-labelledby="demo">
+    <h2 id="demo">Listen</h2>
+    <p>One minute of the factory sound: piano, vibes, strings and choir in C dorian.</p>
+    <span class="meta">MP3 · 1 min · rendered from the firmware's own code</span>
+    <audio controls preload="none" src="Rain-v0.1-beta2-demo.mp3" aria-label="Rain factory sound demo"></audio>
+   </section>
+  </div>
+  <section class="what" aria-labelledby="what">
+   <h3 id="what">What it does</h3>
+   <ul>
+    <li><b>Four lanes</b>, each with its own sound, rate, density, range, register, filter and envelope. Sounds: Strings, Organ, Choir, FM, and the DX7 engine with five banks.</li>
+    <li><b>A Marbles-style generator</b>: 12 scales, a STEPS control that thins a scale to its strongest notes, and a lock that loops, holds or shuffles each lane's last notes.</li>
+    <li><b>Clocked from TRIG</b>, with ratios from ÷4 to ×4, or its own tempo with no clock. V/OCT moves the key.</li>
+    <li><b>Effects</b> from Overcast: a tape delay with a send per lane, chorus, plate reverb and a master page.</li>
+   </ul>
+  </section>
+ </div>
+</main>
+
+<section class="band" aria-labelledby="flash" style="padding-top:0">
+ <div class="wrap">
+  <h3 id="flash">Flashing in four steps</h3>
+  <ol>
+   <li>Unpatch everything. Connect a phone or computer output to <b>IN L</b> with a cable. Mute notifications and turn off any EQ.</li>
+   <li>Hold <b>FREEZE</b> while powering on. The FREEZE light blinks slowly while it waits.</li>
+   <li>Play the WAV at about 75% volume. Aim for 2–3 input lights, orange at most, and trim with IN GAIN.</li>
+   <li>Let it play to the end. The module restarts by itself: a red fill, then green flashes, means Rain is in. Four red blinks mean the signal was too weak or noisy: press FREEZE, adjust the level and play it again.</li>
+  </ol>
+  <p class="note">Flashing never touches the bootloader or your calibration. Rain's first save replaces Overcast's saved sounds. To go back, play Overcast's or the official Clouds update file the same way.</p>
+ </div>
+</section>
+
+<footer class="band">
+ <div class="wrap">
+  <p>Source code, changelog and issues: <a href="https://github.com/almogzach/rain">github.com/almogzach/rain</a> · Sister firmware: <a href="https://almogzach.github.io/overcast/download/">Overcast for Clouds</a></p>
+  <p>Rain is unofficial firmware. It is not made or endorsed by Mutable Instruments. Built on Émilie Gillet's open-source Clouds and Plaits code (MIT License).</p>
+ </div>
+</footer>
+</body>
+</html>
