@@ -3,8 +3,8 @@
 # Needs arm-none-eabi-gcc (tested with Arm GNU Toolchain 13.2.rel1), make,
 # and python3 with numpy.
 #
-#   git clone https://github.com/almogzach/rain.git
-#   cd rain && ./build.sh
+#   git clone https://github.com/almogzach/Rain.git
+#   cd Rain && ./build.sh
 #
 # Output in build/: rain-v<version>.bin (flash image from 0x08008000) and the
 # firmware WAV.

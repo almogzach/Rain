@@ -4,7 +4,7 @@ Alternative firmware for the Mutable Instruments **Clouds** module. A Marbles-st
 
 <p align="center"><img src="docs/img/cover.png" width="420" alt="Rain for Clouds manual cover: a sketch of the module, with red lights, in the rain"></p>
 
-- **Download page:** [almogzach.github.io/rain](https://almogzach.github.io/rain/): the firmware WAV (v0.1 beta 2, about 2 minutes), the manual (PDF) and a one-minute demo.
+- **Download page:** [almogzach.github.io/Rain](https://almogzach.github.io/Rain/): the firmware WAV (v0.1 beta 2, about 2 minutes), the manual (PDF) and a one-minute demo.
 - **Sister firmware:** [Overcast for Clouds](https://github.com/almogzach/overcast), a four-voice chord synth. Rain shares its sounds and effects.
 
 ## What it does
@@ -22,7 +22,7 @@ Rain installs with Clouds' own audio bootloader, so you need no programmer.
 
 1. Unpatch everything. Connect a phone or computer output to **IN L**. Use a cable, mute notifications and turn off any EQ.
 2. Hold **FREEZE** while powering on. The FREEZE light blinks slowly while it waits.
-3. Play the firmware WAV from the [download page](https://almogzach.github.io/rain/) (about 2 minutes) at about 75% volume. Aim for 2–3 lights, orange at most, and trim with IN GAIN.
+3. Play the firmware WAV from the [download page](https://almogzach.github.io/Rain/) (about 2 minutes) at about 75% volume. Aim for 2–3 lights, orange at most, and trim with IN GAIN.
 4. Let it play to the end. The module restarts by itself: a **red** fill, then green flashes, means Rain is in. Four red blinks mean the signal was too weak or noisy: press FREEZE, adjust the level and play it again.
 
 Flashing never touches the bootloader or your V/OCT calibration, which Rain shares with Clouds and Overcast. Rain starts from its own factory sound; its first save (FREEZE + LOAD) replaces Overcast's saved sounds. To go back, play Overcast's or the official Clouds update file the same way.
@@ -32,8 +32,8 @@ Flashing never touches the bootloader or your V/OCT calibration, which Rain shar
 You need `arm-none-eabi-gcc` (tested with Arm GNU Toolchain 13.2.rel1), `make`, and Python 3 with numpy.
 
 ```sh
-git clone https://github.com/almogzach/rain.git
-cd rain
+git clone https://github.com/almogzach/Rain.git
+cd Rain
 ./build.sh
 ```
 
