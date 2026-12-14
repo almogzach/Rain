@@ -6,18 +6,38 @@ It is a sibling of [Overcast](https://github.com/almogzach/overcast) and reuses 
 
 ## Flashing
 
-Same as Overcast: hold FREEZE while powering on, then play `Rain v0.1-beta2 firmware.wav` into IN L.
+Same as Overcast: hold FREEZE while powering on, then play the WAV into IN L: `Rain vX firmware.wav` for Rain alone, or the dual-boot WAV for Overcast + Rain.
 
 - Calibration (sector 1) is shared with stock Clouds and Overcast.
-- Overcast's saved sounds are not loaded. Rain starts from its factory sound, and its first save (FREEZE + LOAD) erases Overcast's save sector.
+- Rain saves in sector 10 (v0.2; sector 11 before), so it no longer touches Overcast's saved sound.
 - To go back, flash Overcast's WAV.
 - At power-up the lights fill **red**, then flash green. Overcast's fill is green, so you can tell which firmware is running.
+
+## Dual boot (v0.2, with Overcast v1.1)
+
+One WAV, `Overcast vX + Rain vY dual boot.wav` (about 4 min 46 s), puts both firmwares on the module:
+
+| Flash | What |
+|---|---|
+| sector 2 (0x08008000) | boot stub + shared setup block (Overcast's format) |
+| slot A, 0x0800C000 | Overcast (sectors 3–5) |
+| slot B, 0x08040000 | Rain (sectors 6–7), linked there with `rain_slot_b.ld` |
+| sector 9 | boot record: the firmware chosen last |
+| sector 10 / 11 | Rain's / Overcast's saved sound |
+
+- **Switch:** hold MODE + LOAD together for 3 s in either firmware. The lights fill in the other firmware's colour (green = Overcast, red = Rain), then it restarts into it. With no other firmware there: two red blinks.
+- **Power-on:** the module starts the firmware used last. Hold MODE + LOAD at power-on to start the other one (and keep it).
+- **Updates:** an Overcast WAV (slot A only) leaves Rain in place. Rain alone (`Rain vX firmware.wav`, slot A) replaces Overcast. Updating Rain inside the dual boot means the dual WAV again, since the stock bootloader always writes from sector 2 on.
+- **Boot stub** (Overcast's `boot_stub.cc`, 316 bytes): reads the boot record, swaps slots if MODE + LOAD are held (and waits for their release), falls back to the other slot if one has no valid vector table, halts if neither has. Only the firmware writes the record (`boot_select.cc`): a word appended per change, the sector erased only when full or foreign.
+- **Image check:** slot B carries a footer with a CRC of the whole image (`tools/finalize_slot_b.py`); slot A keeps Overcast's check.
+- **Shared setup block:** output level, LED brightness and the DX7 user banks come from the setup block. Rain keeps its own pitch reference (C at noon) whatever Overcast's PITCH-at-noon setting.
+- Build: `./build.sh` makes both WAVs. Checks: `python3 rain/test/dual_image_test.py <dual.bin>`, `python3 poly4/test/boot_stub_test.py build/rain/rain_final.bin build/poly4/poly4_final.bin --dual <dual.bin>` (emulates the stub), `demod_verify` on the WAV.
 
 ## How it plays
 
 - **Clock:** patch a clock into **TRIG**. Each pulse is a tick. With no clock for about two ticks (4 s at most), the internal tempo takes over (8th notes).
 - **Lanes:** each lane has its own **rate** (steps per tick, from ÷16 to ×6). On each step the lane plays a note with a chance set by its **density**. The note is drawn at random around the lane's **register**, as far as its **range** allows, and snapped to the **scale**.
-- **Root:** PITCH (±2 octaves, in semitones) plus V/OCT, so a sequencer can change the key.
+- **Root:** PITCH (±2 octaves, in semitones, C at noon) plus V/OCT, so a sequencer can change the key.
 - **Lock (Marbles' DEJA VU):** each lane keeps its last random draws in a loop of LENGTH steps.
   - LOCK fully left: always fresh.
   - Towards noon: more of the loop comes back.

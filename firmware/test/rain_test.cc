@@ -560,6 +560,68 @@ static void TestUi() {
   CHECK(frame.red[1] > 0 && frame.green[1] > 0, "lane 2 (current) steady orange");
 }
 
+// Dual boot: MODE + LOAD held 3 s asks main() to start Overcast; the
+// lights fill green; nothing else fires. Released early: nothing.
+static void TestDualBootUi() {
+  State s;
+  DefaultState(&s);
+  CalibrationData cal;
+  cal.pitch_offset = 66.67f;
+  cal.pitch_scale = -84.26f;
+  for (int i = 0; i < clouds::ADC_CHANNEL_LAST; ++i) cal.offset[i] = 0.505f;
+  Controls c;
+  c.Init(&cal, &s);
+  Ui ui;
+  ui.Init(&s, &c, 200, false, false, BOOT_OK, 0);
+  ui.set_other_firmware(true, 0);
+  uint32_t t = 0;
+  bool up[SWITCH_LAST] = { false, false, false };
+  for (; t < 1500; ++t) ui.Tick(t, up);
+  uint32_t notes[kNumLanes] = { 0, 0, 0, 0 };
+  LedFrame frame;
+  bool mode[SWITCH_LAST] = { false, false, false };
+  mode[SWITCH_MODE] = true;
+  bool both[SWITCH_LAST] = { false, false, false };
+  both[SWITCH_MODE] = both[SWITCH_LOAD] = true;
+  for (int i = 0; i < 40; ++i) ui.Tick(t++, mode);
+  for (int i = 0; i < 1000; ++i) ui.Tick(t++, both);
+  ui.Paint(t, notes, 0.3f, &frame);
+  CHECK(frame.green[0] == 255 && frame.green[1] == 255 && frame.red[0] == 0 &&
+        frame.green[3] == 0, "after 1 s: lights 1-2 green (Overcast), filling");
+  CHECK(!s.load_held, "LOAD's second jobs are off during the combo");
+  for (int i = 0; i < 700; ++i) ui.Tick(t++, both);
+  CHECK(!s.octave_lock, "MODE held past 1.5 s: no octave lock");
+  CHECK(ui.TakeRequest() == UI_REQUEST_NONE, "no request before 3 s");
+  for (int i = 0; i < 1400; ++i) ui.Tick(t++, both);
+  CHECK(ui.TakeRequest() == UI_REQUEST_SWITCH_FIRMWARE, "3 s: switch requested");
+  ui.Paint(t, notes, 0.3f, &frame);
+  bool all_green = true;
+  for (int i = 0; i < 4; ++i) {
+    all_green = all_green && frame.green[i] == 255 && frame.red[i] == 0;
+  }
+  CHECK(all_green, "all four lights green while Overcast starts");
+  for (int i = 0; i < 50; ++i) ui.Tick(t++, up);
+  CHECK(s.screen == SCREEN_LANES && s.lane_index == 0 && !s.octave_lock,
+        "no tap or long press fired");
+
+  ui.Init(&s, &c, 200, false, false, BOOT_OK, t);
+  ui.set_other_firmware(true, 0);
+  for (int i = 0; i < 1500; ++i) ui.Tick(t++, up);
+  for (int i = 0; i < 2000; ++i) ui.Tick(t++, both);
+  for (int i = 0; i < 50; ++i) ui.Tick(t++, up);
+  CHECK(ui.TakeRequest() == UI_REQUEST_NONE && s.lane_index == 0 &&
+        s.screen == SCREEN_LANES, "released after 2 s: no switch, no tap");
+
+  ui.Init(&s, &c, 200, false, false, BOOT_OK, t);
+  ui.set_other_firmware(false, 0);
+  for (int i = 0; i < 1500; ++i) ui.Tick(t++, up);
+  for (int i = 0; i < 3100; ++i) ui.Tick(t++, both);
+  CHECK(ui.TakeRequest() == UI_REQUEST_NONE, "no Overcast: nothing requested");
+  ui.Paint(t, notes, 0.3f, &frame);
+  CHECK(frame.red[0] == 255 && frame.green[0] == 0, "no Overcast: red blink");
+  for (int i = 0; i < 50; ++i) ui.Tick(t++, up);
+}
+
 int main() {
   TestScales();
   TestGeneratorClock();
@@ -572,6 +634,7 @@ int main() {
   TestDelaySends();
   TestControls();
   TestUi();
+  TestDualBootUi();
   printf("%d checks, %d failures\n", checks, failures);
   return failures ? 1 : 0;
 }

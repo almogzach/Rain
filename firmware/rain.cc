@@ -14,6 +14,7 @@
 #include "clouds/drivers/system.h"
 #include "clouds/drivers/version.h"
 
+#include "poly4/boot_select.h"
 #include "poly4/config.h"
 #include "rain/controls.h"
 #include "rain/dsp/rain_processor.h"
@@ -131,6 +132,21 @@ void FillBuffer(clouds::Codec::Frame* input, clouds::Codec::Frame* output,
   cpu_load = load > l ? load : l;
 }
 
+// Dual boot, slot B: CRC32 of the whole image (vector table to footer).
+static bool VerifySlotImage(const uint8_t* base,
+                            const poly4::ImageFooter* footer) {
+  if (footer->magic != poly4::kImageMagic ||
+      footer->crc != ~footer->crc_inverse) {
+    return false;
+  }
+  uint32_t length = footer->length;
+  if (length < 0x200 || length > poly4::kBootSlotMaxSize ||
+      reinterpret_cast<const uint8_t*>(footer) != base + length) {
+    return false;
+  }
+  return poly4::Crc32Update(0, base, length) == footer->crc;
+}
+
 void Init() {
   clouds::System sys;
   clouds::Version version;
@@ -153,9 +169,15 @@ void Init() {
   uint32_t image_end = reinterpret_cast<uint32_t>(&_sidata) +
       (reinterpret_cast<uint32_t>(&_edata) - reinterpret_cast<uint32_t>(&_sdata));
   image_end = (image_end + 3) & ~3u;
-  bool image_ok = poly4::VerifyImage(
-      reinterpret_cast<const uint8_t*>(kApplicationBase),
-      reinterpret_cast<const poly4::ImageFooter*>(image_end));
+  // Slot A (Rain alone, from sector 2): Overcast's check, setup area left
+  // out. Slot B (dual boot, sector 6): a plain CRC of this image.
+  const poly4::ImageFooter* footer =
+      reinterpret_cast<const poly4::ImageFooter*>(image_end);
+  bool image_ok = poly4::OwnBootSlot() == poly4::BOOT_SLOT_B
+      ? VerifySlotImage(
+          reinterpret_cast<const uint8_t*>(g_pfnVectors), footer)
+      : poly4::VerifyImage(
+          reinterpret_cast<const uint8_t*>(kApplicationBase), footer);
 
   const poly4::Config& config = poly4::GetConfig();
   output_level = static_cast<float>(config.output_level) / 255.0f;
@@ -172,10 +194,18 @@ void Init() {
   generator.Init();
   adc.Init();
   gate_input.Init();
-  controls.Init(settings.mutable_calibration(), settings.mutable_state(),
-                config.root_at_noon);
+  // Rain keeps its own pitch reference (C at noon, registers C2-C6): the
+  // setup block's PITCH-at-noon is Overcast's, and on a dual-boot module a
+  // "noon C0" Overcast setup would otherwise drop Rain an octave.
+  controls.Init(settings.mutable_calibration(), settings.mutable_state());
   ui.Init(settings.mutable_state(), &controls, config.led_brightness,
           load_held, mode_held, boot, 0);
+
+  // Dual boot: if MODE + LOAD at power-on picked Rain, make the choice
+  // stick; tell the UI whether Overcast is there to switch to (green).
+  poly4::RecordOwnBootSlot();
+  ui.set_other_firmware(
+      poly4::BootSlotValid(poly4::OtherBootSlot(poly4::OwnBootSlot())), 0);
 
   if (!codec.Init(!version.revised(), 32000)) {
     ui.Panic(0);
@@ -193,7 +223,12 @@ int main(void) {
     if (request != rain::UI_REQUEST_NONE) {
       processor.set_mute(true);
       system_clock.Delay(10);
-      if (request == rain::UI_REQUEST_SAVE_CALIBRATION) {
+      if (request == rain::UI_REQUEST_SWITCH_FIRMWARE) {
+        // Show the other firmware's colour for a moment, then restart into
+        // it (only returns if it is gone).
+        system_clock.Delay(300);
+        poly4::SwitchToOtherFirmware();
+      } else if (request == rain::UI_REQUEST_SAVE_CALIBRATION) {
         settings.SaveCalibration();
       } else {
         settings.SaveState();

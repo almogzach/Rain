@@ -27,6 +27,14 @@ Rain installs with Clouds' own audio bootloader, so you need no programmer.
 
 Flashing never touches the bootloader or your V/OCT calibration, which Rain shares with Clouds and Overcast. Rain starts from its own factory sound; its first save (FREEZE + LOAD) replaces Overcast's saved sounds. To go back, play Overcast's or the official Clouds update file the same way.
 
+## Dual boot with Overcast
+
+One WAV, `Overcast v1.1 + Rain v0.2 dual boot.wav` (about 4 min 46 s), installs both firmwares together. Flash it the same way.
+
+- **Switching:** hold **MODE + LOAD** together for 3 seconds. The lights fill in the other firmware's colour (green for Overcast, red for Rain), and it restarts into it.
+- **At power-on:** the module starts the firmware you used last. Hold MODE + LOAD while powering on to start the other one.
+- **Saved sounds:** each firmware keeps its own.
+
 ## Building from source
 
 You need `arm-none-eabi-gcc` (tested with Arm GNU Toolchain 13.2.rel1), `make`, and Python 3 with numpy.
@@ -37,7 +45,7 @@ cd Rain
 ./build.sh
 ```
 
-`build.sh` fetches the two submodules it needs and builds the flash image and the WAV into `build/`. The build is reproducible: v0.1 beta 2 builds to the same bytes as the WAV on the download page.
+`build.sh` fetches the two submodules it needs and builds the flash images and WAVs into `build/`: Rain alone, and Overcast + Rain dual boot.
 
 - **Source:** `firmware/`. It builds inside Mutable Instruments' [eurorack](https://github.com/pichenettes/eurorack) tree (a submodule) as `rain`, next to [Overcast](https://github.com/almogzach/overcast) (a submodule, linked as `poly4`), whose engines, effects, flash layout and tools it uses unchanged.
 - **Design and panel reference:** [firmware/DESIGN.md](firmware/DESIGN.md).

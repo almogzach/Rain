@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.2 beta 1
+
+- **Dual boot with Overcast:** one WAV puts Overcast (v1.1) and Rain on the module together. Hold MODE + LOAD for 3 s to switch; the lights fill in the other firmware's colour. The module starts the one used last; hold MODE + LOAD at power-on to start the other.
+- **Saves move to flash sector 10**, so Rain and Overcast keep their own saved sounds. A beta save from sector 11 is not carried over.
+- **Pitch reference:** Rain keeps C at noon whatever Overcast's PITCH-at-noon setup says.
+
 ## v0.1 beta 2
 
 - **Delay sends per lane:** the delay works on the lanes you send to it. On delay page 1, hold LOAD and turn POSITION, SIZE, DENSITY or TEXTURE for lanes 1–4, BLEND for the audio input. While LOAD is held the lights show the sends. Chorus, reverb and master still work on everything.

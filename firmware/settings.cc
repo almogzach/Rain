@@ -9,7 +9,9 @@
 namespace rain {
 
 stmlib::Storage<1> stock_storage;     // 0x08004000, 16 KB, stock record
-stmlib::Storage<11> rain_storage;     // 0x080E0000, 128 KB
+// Sector 10, not Overcast's 11: on a dual-boot module both firmwares keep
+// their saved sound.
+stmlib::Storage<10> rain_storage;     // 0x080C0000, 128 KB
 
 void Settings::Init() {
   calibration_found_ = stock_storage.ParsimoniousLoad(&stock_, &stock_token_);
