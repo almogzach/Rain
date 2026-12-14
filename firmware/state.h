@@ -47,8 +47,12 @@ float ReleaseValue(float seconds);
 
 void DefaultState(State* s);
 
+// An old (beta 1-2) insert dry/wet as a send's return level with the same
+// wet-to-dry balance.
+float InsertMixToReturn(float mix);
+
 const uint8_t kRecordMagic = 0xd5;   // Overcast's is 0xb7
-const uint8_t kRecordVersion = 2;   // 2: delay sends per lane
+const uint8_t kRecordVersion = 3;   // 2: delay sends; 3: chorus and reverb sends
 
 struct Record {
   uint8_t magic;
@@ -59,12 +63,11 @@ struct Record {
   uint8_t flags;              // bit 0: octave lock, 1: hold, 2: reverse
   uint8_t reserved[2];
   uint8_t lane[kNumLanes][12];
-  uint8_t global[40];
-  uint8_t padding[8];
+  uint8_t global[48];         // versions 1-2: 40 bytes, then 8 zero bytes
 };
 static_assert(sizeof(Record) == 104, "record size");
 static_assert(LANE_PARAM_LAST <= 12, "lane record too small");
-static_assert(G_LAST <= 40, "global record too small");
+static_assert(G_LAST <= 48, "global record too small");
 
 void PackRecord(const State& s, Record* r);
 // False if the record is not ours (Overcast's, older, garbage).

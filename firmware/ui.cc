@@ -259,11 +259,14 @@ void Ui::Paint(uint32_t now, const uint32_t* note_at, float cpu_load,
 
   switch (state_->screen) {
     case SCREEN_FX:
-      if (state_->load_held && (state_->fx_page & 3) == 0) {
-        // Delay sends: each lane's light, as bright as its send (dim red
-        // when the lane stays out of the delay).
+      if (state_->load_held && (state_->fx_page & 3) < 3) {
+        // Sends of this page's effect (delay, chorus, reverb): each lane's
+        // light, as bright as its send (dim red when the lane stays out).
+        static const int kSendBase[3] = {
+          G_DELAY_SEND_1, G_CHORUS_SEND_1, G_REVERB_SEND_1 };
+        int base = kSendBase[state_->fx_page & 3];
         for (int l = 0; l < kNumLanes; ++l) {
-          float send = state_->global[G_DELAY_SEND_1 + l];
+          float send = state_->global[base + l];
           if (send > 0.02f) {
             SetColor(frame, l, 0, static_cast<uint8_t>(
                 static_cast<float>(normal) * (0.15f + 0.85f * send)));

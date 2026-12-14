@@ -28,13 +28,17 @@ struct ShortFrame {
 
 struct ProcessorParams {
   LaneSoundParams lane[kNumLanes];
-  // How much of each lane, and of the audio input, goes into the delay.
+  // How much of each lane, and of the audio input, goes into each effect.
   float delay_send[kNumLanes];
   float delay_send_input;
-  poly4::ChorusParams chorus;
-  poly4::DelayParams delay;
+  float chorus_send[kNumLanes];
+  float chorus_send_input;
+  float reverb_send[kNumLanes];
+  float reverb_send_input;
+  poly4::ChorusParams chorus;  // .mix: the chorus return level
+  poly4::DelayParams delay;    // .mix: the echo return level
   poly4::ReverbParams reverb;
-  float reverb_mix;
+  float reverb_mix;            // the reverb return level
   float global_mix;
   poly4::MasterParams master;
   bool freeze;
@@ -82,16 +86,30 @@ class Processor {
   float load_;
   int32_t shed_cooldown_;
   uint32_t shed_count_;
-  float reverb_mix_;
   float global_mix_;
   float peak_;
 
-  StereoFrame buffer_[kBlockSize];
-  StereoFrame lane_out_[kBlockSize];
+  // Effects as sends: each has its bus (what the lanes send) and a return
+  // gain (its BLEND, equal-power wet curve), ramped across the block.
+  StereoFrame buffer_[kBlockSize];   // dry lanes + input, then the mix
+  StereoFrame lane_out_[kNumLanes][kBlockSize];  // lanes that send
   StereoFrame delay_bus_[kBlockSize];
-  float delay_return_;
-  StereoFrame dry_[kBlockSize];
+  StereoFrame chorus_bus_[kBlockSize];
+  StereoFrame reverb_bus_[kBlockSize];
   StereoFrame wet_[kBlockSize];
+  StereoFrame returns_[kBlockSize];  // echoes + chorus + reverb
+  float delay_return_;
+  float chorus_return_;
+  float reverb_return_;
+  // Echoes (and the chorus) go on into the later effects as much as the
+  // lanes that made them send there: an average of those sends, weighted by
+  // how much each lane (and the input) has put into the delay lately (about
+  // 0.5 s) or into the chorus (about 20 ms). Ramped across the block.
+  float delay_energy_[kNumLanes + 1];
+  float chorus_energy_[kNumLanes + 1];
+  float echo_to_chorus_;
+  float echo_to_reverb_;
+  float chorus_to_reverb_;
 
   DISALLOW_COPY_AND_ASSIGN(Processor);
 };

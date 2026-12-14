@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.1 beta 3
+
+- **Chorus and reverb sends per lane,** like the delay's: on the chorus and reverb pages, hold LOAD and turn POSITION, SIZE, DENSITY or TEXTURE for lanes 1–4, BLEND for the audio input. The lights show the sends while LOAD is held.
+- **Each effect page's BLEND is now its return level.** A lane's dry sound always stays; a lane with no sends is completely dry.
+- **Echoes take the effects of the lanes that made them** (a lane in delay but not in reverb gets dry echoes).
+- The factory sound is unchanged. Beta 1–2 saves load with every lane in chorus and reverb and the same effect balance.
+
 ## v0.1 beta 2
 
 - **Delay sends per lane:** the delay works on the lanes you send to it. On delay page 1, hold LOAD and turn POSITION, SIZE, DENSITY or TEXTURE for lanes 1–4, BLEND for the audio input. While LOAD is held the lights show the sends. Chorus, reverb and master still work on everything.

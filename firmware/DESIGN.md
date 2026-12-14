@@ -1,6 +1,6 @@
 # Rain for Clouds — design and panel reference
 
-Replacement firmware for the original Mutable Instruments Clouds (18HP). A Marbles-style random generator plays four lanes of Overcast's sounds: Strings, Organ, Choir, FM, and the DX7 engine with its five banks. The output goes through Overcast's chorus, delay, plate reverb and master section. Clouds has no CV or gate outputs, so Rain plays its own sounds: random pulses and notes in a scale, clocked from TRIG or by an internal tempo.
+Replacement firmware for the original Mutable Instruments Clouds (18HP). A Marbles-style random generator plays four lanes of Overcast's sounds: Strings, Organ, Choir, FM, and the DX7 engine with its five banks. Each lane can be sent to Overcast's delay, chorus and plate reverb, and everything goes through the master section. Clouds has no CV or gate outputs, so Rain plays its own sounds: random pulses and notes in a scale, clocked from TRIG or by an internal tempo.
 
 It is a sibling of [Overcast](https://github.com/almogzach/overcast) and reuses its engines, effects, flash layout and tools unchanged (the `overcast` submodule, linked as `poly4` in the build tree).
 
@@ -84,7 +84,10 @@ The scales, in knob order (notes shown from C; the step light is green for 1–4
 
 STEPS keeps the whole scale over the first fifth of its travel, then drops notes from the right of the last column, down to the root alone over the last tenth.
 
-**Green screens: effects 1–4** (MODE tap, as Overcast). Chorus, reverb and master work on every lane. The delay works on the lanes you send to it: on the delay page, hold LOAD and turn POSITION, SIZE, DENSITY or TEXTURE to set how much of lane 1, 2, 3 or 4 goes into the delay (BLEND does the same for the audio input). While LOAD is held, the lights show the sends: green (brighter = more) for lanes in the delay, dim red for lanes kept out. The delay page's BLEND sets how loud the echoes come back; the sent lanes' dry sound stays as it is. Factory: the piano and the vibraphone (and the input) in the delay, the strings and the choir out of it.
+**Green screens: effects 1–4** (MODE tap, as Overcast). The delay, chorus and reverb are send effects (beta 3; the delay since beta 2): on each of those pages, hold LOAD and turn POSITION, SIZE, DENSITY or TEXTURE to set how much of lane 1, 2, 3 or 4 goes into that effect (BLEND does the same for the audio input). While LOAD is held, the lights show that page's sends: green (brighter = more), dim red for lanes kept out. Each page's BLEND sets how loud that effect comes back; a lane's dry sound always stays as it is, so a lane with no sends is completely dry. The master page has no sends: it works on everything.
+
+- **Echoes take the effects of the lanes that made them:** the delay's echoes go on into the chorus and reverb as much as the lanes feeding the delay send there (an average of their sends, weighted by how loud each lane has been in the delay over the last half second). The chorus goes on into the reverb the same way.
+- **Factory:** piano, vibraphone and the input in the delay; every lane and the input in the chorus and the reverb. Beta 1–2 saves load with every lane in chorus and reverb, their old dry/wet turned into the return level with the same balance.
 
 | Knob | 1 Delay | 2 Chorus | 3 Reverb | 4 Master |
 |---|---|---|---|---|
@@ -92,7 +95,9 @@ STEPS keeps the whole scale over the first fifth of its travel, then drops notes
 | SIZE | Feedback | Depth | Decay | Width |
 | DENSITY | Tone | Tone | Tone | DJ filter |
 | TEXTURE | Wow / flutter | Mode | Modulation | Tape |
-| BLEND | Mix | Mix | Mix | Global dry/wet |
+| BLEND | Echo level | Chorus level | Reverb level | Global dry/wet |
+| LOAD + POSITION … TEXTURE | Lane 1–4 send | Lane 1–4 send | Lane 1–4 send | — |
+| LOAD + BLEND | Input send | Input send | Input send | — |
 
 **Buttons:**
 
@@ -137,12 +142,12 @@ Effects: a dotted delay (1.5 ticks), a long plate at 42%, and a little chorus.
 
 - `generator.*`: clock, lanes, scales (`scales.h`), lock loop. `state.*`: panel state, factory sound, saved record (magic 0xd5; Overcast's is 0xb7).
 - `dsp/lane_engines.h` is generated from Overcast's `poly4/dsp/engines.h` by `tools/fork_engines.py`. It is the same DSP, with one voice per lane, the ensemble/rotary moved after the lane filter, and the Choir's formants on one channel. `dsp/lane_dx.h` is Overcast's DX7 engine for a lane. `dsp/mono_juno_filter.h` is Overcast's Juno filter on one channel.
-- `dsp/rain_processor.*`: lanes + input → delay as a send (per-lane amounts; Overcast's tape delay run fully wet, 1.0 s here) → chorus → plate → global dry/wet → master.
+- `dsp/rain_processor.*`: lanes + input → four buses in one pass (dry, delay, chorus, reverb sends) → tape delay (fully wet, 1.0 s here) → chorus (fully wet; echoes join its bus) → plate (wet; echoes and chorus join) → dry + returns × global dry/wet, × 0.768 (keeps beta 2's level) → master. Functions are aligned to 16 bytes (`-falign-functions=16`): without it, where the linker put the DX7 and delay loops moved the estimate by up to 8%.
 - **CPU governor:** past 85% load, the quietest lane fades out (4 ms).
 - **CPU estimate** (`test/cpu_estimate.py`, the same emulator model as Overcast):
-  - factory sound: 70%;
-  - four DX7 lanes: 73–75%;
-  - worst case (four organ lanes with every effect heavy): 85%.
+  - factory sound: 72% (beta 2: 70%);
+  - four DX7 lanes: 75–77%;
+  - worst case (four organ lanes with every effect heavy): 88% (beta 2: 85%); past 85% the governor fades out the quietest lane.
 
 Build: `./build.sh` at the repository root. Tests, from `eurorack/` (after a build, which links `rain` and `poly4` there):
 

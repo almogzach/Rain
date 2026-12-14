@@ -260,6 +260,7 @@ static float Rms(const StereoFrame* f, size_t n) {
 }
 
 static float lane_buffer[kLaneBufferSize];
+static const float* last_dry_reference = NULL;
 static poly4::fm::Algorithms<6> algorithms;
 
 static void TestLane() {
@@ -417,6 +418,115 @@ static void TestDelaySends() {
         "(%.0f sent, %.1f not sent)", sent, kept_out);
 }
 
+// Beta 3: chorus and reverb are sends too. Lane 1 plays one short note;
+// sends[] = { delay, chorus, reverb } for lane 1, every other lane silent.
+// Returns the output energy during the note (blocks 0-100) and in the tail
+// (past the echo at 300 ms: blocks 700-1500); *diff = energy of the
+// difference from the same note with no sends during the note.
+struct SendResult { float note; float tail; float diff; };
+static SendResult RenderSends(const float sends[3], float echo_feedback,
+                              const float* reference) {
+  static Processor processor;
+  static float note_out[101 * kBlockSize * 2];
+  processor.Init(delay_buffer, kDelayBytes, reverb_buffer, predelay_buffer,
+                 chorus_buffer, lane_buffers);
+  State s;
+  DefaultState(&s);
+  s.global[G_DELAY_MIX] = 0.6f;
+  s.global[G_DELAY_FEEDBACK] = echo_feedback;
+  s.global[G_CHORUS_MIX] = 0.6f;
+  s.global[G_REVERB_MIX] = 0.8f;
+  s.global[G_REVERB_DECAY] = 0.8f;
+  s.global[G_DELAY_SEND_1] = sends[0];
+  s.global[G_CHORUS_SEND_1] = sends[1];
+  s.global[G_REVERB_SEND_1] = sends[2];
+  s.lane[0][LANE_RELEASE] = ReleaseValue(0.08f);
+  CalibrationData cal;
+  cal.pitch_offset = 66.67f;
+  cal.pitch_scale = -84.26f;
+  for (int i = 0; i < clouds::ADC_CHANNEL_LAST; ++i) cal.offset[i] = 0.505f;
+  Controls controls;
+  controls.Init(&cal, &s);
+  controls.SetDelayTime(300.0f, processor.max_delay());
+  ShortFrame in[kBlockSize], out[kBlockSize];
+  memset(in, 0, sizeof(in));
+  NoteEvent e = { true, 60.0f, 1.0f, 0.0f, 40 };
+  processor.NoteOn(0, e);
+  SendResult r = { 0.0f, 0.0f, 0.0f };
+  for (int b = 0; b < 1500; ++b) {
+    processor.Process(controls.processor_params(), in, out, kBlockSize, 0.45f);
+    for (size_t n = 0; n < kBlockSize; ++n) {
+      float e2 = fabsf(out[n].l) + fabsf(out[n].r);
+      if (b <= 100) {
+        r.note += e2;
+        size_t k = (b * kBlockSize + n) * 2;
+        note_out[k] = out[n].l;
+        note_out[k + 1] = out[n].r;
+        if (reference) {
+          r.diff += fabsf(out[n].l - reference[k]) + fabsf(out[n].r - reference[k + 1]);
+        }
+      } else if (b >= 700) {
+        r.tail += e2;
+      }
+    }
+  }
+  if (!reference) {
+    static float dry[101 * kBlockSize * 2];
+    memcpy(dry, note_out, sizeof(dry));
+    r.diff = 0.0f;
+    last_dry_reference = dry;
+  }
+  return r;
+}
+
+static void TestEffectSends() {
+  const float none[3] = { 0.0f, 0.0f, 0.0f };
+  SendResult dry = RenderSends(none, 0.45f, NULL);
+  const float* ref = last_dry_reference;
+  CHECK(dry.note > 1000.0f && dry.tail < 1.0f,
+        "no sends: the lane plays dry, no tail (%.0f / %.1f)", dry.note, dry.tail);
+  const float reverb_only[3] = { 0.0f, 0.0f, 1.0f };
+  SendResult r = RenderSends(reverb_only, 0.45f, ref);
+  CHECK(r.tail > 1000.0f, "reverb send: a reverb tail (%.0f)", r.tail);
+  const float chorus_only[3] = { 0.0f, 1.0f, 0.0f };
+  SendResult c = RenderSends(chorus_only, 0.45f, ref);
+  CHECK(c.diff > 0.1f * dry.note && c.tail < 1.0f,
+        "chorus send: chorus on the note, no tail (diff %.0f, tail %.1f)", c.diff, c.tail);
+  const float delay_only[3] = { 1.0f, 0.0f, 0.0f };
+  SendResult d = RenderSends(delay_only, 0.0f, ref);
+  CHECK(d.tail < 1.0f, "delay only, one echo: the echo gets no reverb (tail %.1f)", d.tail);
+  const float delay_reverb[3] = { 1.0f, 0.0f, 1.0f };
+  SendResult dr = RenderSends(delay_reverb, 0.0f, ref);
+  const float reverb_no_delay[3] = { 0.0f, 0.0f, 1.0f };
+  SendResult r0 = RenderSends(reverb_no_delay, 0.0f, ref);
+  CHECK(dr.tail > r0.tail * 1.05f,
+        "delay + reverb: the echo is reverberated too (%.0f vs %.0f)", dr.tail, r0.tail);
+  // Old saves: every lane in chorus and reverb, the old dry/wet as a return
+  // with the same balance.
+  State s, t;
+  DefaultState(&s);
+  s.global[G_REVERB_MIX] = 0.42f;
+  s.global[G_CHORUS_MIX] = 0.15f;
+  s.global[G_REVERB_SEND_2] = 0.0f;
+  Record rec;
+  PackRecord(s, &rec);
+  rec.version = 2;
+  for (int g = G_CHORUS_SEND_1; g <= G_REVERB_SEND_INPUT; ++g) rec.global[g] = 0;
+  DefaultState(&t);
+  CHECK(UnpackRecord(rec, &t), "beta 2 save loads");
+  bool all = true;
+  for (int g = G_CHORUS_SEND_1; g <= G_REVERB_SEND_INPUT; ++g) all = all && t.global[g] == 1.0f;
+  CHECK(all, "beta 2 save: every lane in chorus and reverb");
+  CHECK(fabsf(t.global[G_REVERB_MIX] - 0.56f) < 0.01f &&
+        fabsf(t.global[G_CHORUS_MIX] - 0.152f) < 0.01f,
+        "beta 2 save: same reverb and chorus balance (%.3f, %.3f)",
+        t.global[G_REVERB_MIX], t.global[G_CHORUS_MIX]);
+  PackRecord(s, &rec);
+  DefaultState(&t);
+  CHECK(UnpackRecord(rec, &t) && t.global[G_REVERB_SEND_2] < 0.01f &&
+        fabsf(t.global[G_REVERB_MIX] - 0.42f) < 0.003f, "beta 3 save keeps its sends");
+}
+
 static void SetKnob(RawInputs* raw, int knob, float value) {
   static const int kChannel[kNumKnobs] = {
     clouds::ADC_POSITION_POTENTIOMETER_CV, clouds::ADC_SIZE_POTENTIOMETER,
@@ -491,6 +601,39 @@ static void TestControls() {
   CHECK(send == 1.0f && s.global[G_DELAY_SEND_1] < 0.01f &&
         c.processor_params().delay_send[0] < 0.01f,
         "delay page + LOAD + POSITION: lane 1's delay send (%.2f)", s.global[G_DELAY_SEND_1]);
+  // Chorus page + LOAD: SIZE is lane 2's chorus send; reverb page + LOAD:
+  // BLEND is the audio input's reverb send.
+  s.fx_page = 1;
+  for (int b = 0; b < 50; ++b) c.Process(raw);
+  for (int b = 0; b < 300; ++b) {
+    SetKnob(&raw, KNOB_SIZE, 0.5f - 0.5f * b / 300.0f);
+    c.Process(raw);
+  }
+  SetKnob(&raw, KNOB_SIZE, 0.0f);
+  for (int b = 0; b < 200; ++b) c.Process(raw);
+  CHECK(s.global[G_CHORUS_SEND_2] < 0.01f && c.processor_params().chorus_send[1] < 0.01f &&
+        s.global[G_DELAY_SEND_2] == 1.0f,
+        "chorus page + LOAD + SIZE: lane 2's chorus send (%.2f)", s.global[G_CHORUS_SEND_2]);
+  s.fx_page = 2;
+  for (int b = 0; b < 50; ++b) c.Process(raw);
+  for (int b = 0; b < 300; ++b) {
+    SetKnob(&raw, KNOB_BLEND, 1.0f - b / 300.0f);
+    c.Process(raw);
+  }
+  SetKnob(&raw, KNOB_BLEND, 0.0f);
+  for (int b = 0; b < 200; ++b) c.Process(raw);
+  CHECK(s.global[G_REVERB_SEND_INPUT] < 0.01f &&
+        c.processor_params().reverb_send_input < 0.01f,
+        "reverb page + LOAD + BLEND: the input's reverb send (%.2f)",
+        s.global[G_REVERB_SEND_INPUT]);
+  s.fx_page = 3;
+  float volume = s.global[G_VOLUME];
+  for (int b = 0; b < 300; ++b) {
+    SetKnob(&raw, KNOB_POSITION, b / 300.0f);
+    c.Process(raw);
+  }
+  CHECK(s.global[G_VOLUME] != volume, "master page + LOAD: no sends, POSITION is volume");
+  s.fx_page = 0;
   s.load_held = false;
   s.screen = SCREEN_LANES;
   // TRIG: clock edges reach the generator two blocks later.
@@ -560,6 +703,44 @@ static void TestUi() {
   CHECK(frame.red[1] > 0 && frame.green[1] > 0, "lane 2 (current) steady orange");
 }
 
+// Beta 3: LOAD held on the chorus and reverb pages shows their sends.
+static void TestSendLights() {
+  State s;
+  DefaultState(&s);
+  CalibrationData cal;
+  cal.pitch_offset = 66.67f;
+  cal.pitch_scale = -84.26f;
+  for (int i = 0; i < clouds::ADC_CHANNEL_LAST; ++i) cal.offset[i] = 0.505f;
+  Controls c;
+  c.Init(&cal, &s);
+  Ui ui;
+  ui.Init(&s, &c, 200, false, false, BOOT_OK, 0);
+  uint32_t t = 0;
+  bool up[SWITCH_LAST] = { false, false, false };
+  for (; t < 1500; ++t) ui.Tick(t, up);
+  s.screen = SCREEN_FX;
+  s.global[G_CHORUS_SEND_3] = 0.0f;
+  s.global[G_REVERB_SEND_1] = 0.0f;
+  bool load[SWITCH_LAST] = { false, false, false };
+  load[SWITCH_LOAD] = true;
+  uint32_t notes[kNumLanes] = { 0, 0, 0, 0 };
+  LedFrame frame;
+  s.fx_page = 1;
+  for (int i = 0; i < 200; ++i) ui.Tick(t++, load);
+  ui.Paint(t, notes, 0.3f, &frame);
+  CHECK(s.load_held && frame.green[0] > 0 && frame.green[2] == 0 && frame.red[2] > 0 &&
+        frame.green[3] > 0, "chorus page + LOAD: lane 3 out (dim red), others green");
+  s.fx_page = 2;
+  ui.Paint(t, notes, 0.3f, &frame);
+  CHECK(frame.green[0] == 0 && frame.red[0] > 0 && frame.green[1] > 0,
+        "reverb page + LOAD: lane 1 out, others green");
+  s.fx_page = 3;
+  ui.Paint(t, notes, 0.3f, &frame);
+  CHECK(frame.green[3] > 0 && frame.green[0] == 0 && frame.red[0] == 0,
+        "master page + LOAD: just the page light");
+  for (int i = 0; i < 50; ++i) ui.Tick(t++, up);
+}
+
 int main() {
   TestScales();
   TestGeneratorClock();
@@ -570,8 +751,10 @@ int main() {
   TestLane();
   TestGovernor();
   TestDelaySends();
+  TestEffectSends();
   TestControls();
   TestUi();
+  TestSendLights();
   printf("%d checks, %d failures\n", checks, failures);
   return failures ? 1 : 0;
 }

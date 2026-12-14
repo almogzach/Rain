@@ -82,7 +82,9 @@ void DefaultState(State* s) {
   g[G_REVERB_DECAY] = 0.7f;
   g[G_REVERB_TONE] = 0.45f;
   g[G_REVERB_MOD] = 0.5f;
-  g[G_REVERB_MIX] = 0.42f;
+  // Return level (beta 3: the reverb is a send). 0.56 keeps beta 2's
+  // balance of 0.42 as a dry/wet crossfade.
+  g[G_REVERB_MIX] = 0.56f;
   g[G_VOLUME] = 0.5f;
   g[G_WIDTH] = 0.5f;
   g[G_MASTER_FILTER] = 0.5f;
@@ -95,6 +97,11 @@ void DefaultState(State* s) {
   g[G_DELAY_SEND_3] = 0.0f;
   g[G_DELAY_SEND_4] = 0.0f;
   g[G_DELAY_SEND_INPUT] = 1.0f;
+  // Chorus and reverb on every lane and the input.
+  for (int i = 0; i <= kNumLanes; ++i) {
+    g[G_CHORUS_SEND_1 + i] = 1.0f;
+    g[G_REVERB_SEND_1 + i] = 1.0f;
+  }
   s->lane_index = 0;
   s->fx_page = 0;
   s->screen = SCREEN_LANES;
@@ -103,6 +110,13 @@ void DefaultState(State* s) {
   s->hold = false;
   s->reverse = false;
   s->freeze = false;
+}
+
+float InsertMixToReturn(float mix) {
+  if (mix >= 0.5f) return 1.0f;
+  if (mix <= 0.0f) return 0.0f;
+  const float kHalfPi = 1.57079632679f;
+  return asinf(tanf(mix * kHalfPi)) / kHalfPi;
 }
 
 static inline uint8_t ToByte(float v) {
@@ -130,8 +144,8 @@ void PackRecord(const State& s, Record* r) {
 }
 
 bool UnpackRecord(const Record& r, State* s) {
-  if (r.magic != kRecordMagic || (r.version != kRecordVersion &&
-                                   r.version != 1) || r.screen > SCREEN_FX) {
+  if (r.magic != kRecordMagic || r.version < 1 ||
+      r.version > kRecordVersion || r.screen > SCREEN_FX) {
     return false;
   }
   s->lane_index = r.lane_index & 3;
@@ -150,13 +164,23 @@ bool UnpackRecord(const Record& r, State* s) {
   for (int g = 0; g < G_LAST; ++g) {
     s->global[g] = static_cast<float>(r.global[g]) / 255.0f;
   }
+  State defaults;
+  DefaultState(&defaults);
   if (r.version == 1) {
     // Beta 1 saves had no delay sends: the factory ones.
-    State defaults;
-    DefaultState(&defaults);
     for (int g = G_DELAY_SEND_1; g <= G_DELAY_SEND_INPUT; ++g) {
       s->global[g] = defaults.global[g];
     }
+  }
+  if (r.version <= 2) {
+    // Betas 1-2: chorus and reverb took every lane, as inserts with an
+    // equal-power dry/wet. As sends (dry untouched) the same balance of wet
+    // to dry needs sin(m' pi/2) = tan(m pi/2).
+    for (int g = G_CHORUS_SEND_1; g <= G_REVERB_SEND_INPUT; ++g) {
+      s->global[g] = 1.0f;
+    }
+    s->global[G_CHORUS_MIX] = InsertMixToReturn(s->global[G_CHORUS_MIX]);
+    s->global[G_REVERB_MIX] = InsertMixToReturn(s->global[G_REVERB_MIX]);
   }
   return true;
 }

@@ -143,9 +143,12 @@ void Controls::ProcessKnobs() {
       layer = state_->load_held ? LAYER_GENERATOR_SHIFT : LAYER_GENERATOR;
       break;
     default:
-      // The delay page has a LOAD layer: the delay sends.
-      layer = (state_->load_held && (state_->fx_page & 3) == 0)
-          ? LAYER_DELAY_SENDS : LAYER_FX_1 + (state_->fx_page & 3);
+      // The delay, chorus and reverb pages have a LOAD layer: their sends.
+      if (state_->load_held && (state_->fx_page & 3) < 3) {
+        layer = LAYER_DELAY_SENDS + (state_->fx_page & 3);
+      } else {
+        layer = LAYER_FX_1 + (state_->fx_page & 3);
+      }
       break;
   }
   int key = layer * kNumLanes + (state_->lane_index & 3);
@@ -272,6 +275,8 @@ void Controls::BuildParams() {
     int sound = Stepped(STEP_LANE + 3 * l + 2, v[LANE_SOUND], SOUND_LAST);
 
     processor_.delay_send[l] = s.global[G_DELAY_SEND_1 + l];
+    processor_.chorus_send[l] = s.global[G_CHORUS_SEND_1 + l];
+    processor_.reverb_send[l] = s.global[G_REVERB_SEND_1 + l];
     LaneSoundParams& lp = processor_.lane[l];
     lp.sound = sound;
     lp.timbre = v[LANE_TIMBRE];
@@ -325,6 +330,8 @@ void Controls::BuildParams() {
   processor_.master.tape = gv[G_TAPE];
   processor_.global_mix = gv[G_GLOBAL_MIX];
   processor_.delay_send_input = gv[G_DELAY_SEND_INPUT];
+  processor_.chorus_send_input = gv[G_CHORUS_SEND_INPUT];
+  processor_.reverb_send_input = gv[G_REVERB_SEND_INPUT];
   processor_.freeze = s.freeze;
 }
 
