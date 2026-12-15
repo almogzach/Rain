@@ -14,6 +14,7 @@
 #include "rain/controls.h"
 #include "rain/dsp/rain_processor.h"
 #include "rain/generator.h"
+#include "rain/presets.h"
 #include "rain/state.h"
 
 using namespace rain;
@@ -131,15 +132,24 @@ static Rig rig;
 
 int main(int argc, char** argv) {
   if (argc < 2) {
-    fprintf(stderr, "usage: render <out.wav> [seconds] [--clock ms] [--demo] [--set g|lN:param=value]\n");
+    fprintf(stderr, "usage: render <out.wav> [seconds] [--clock ms] [--demo] [--preset 1-8] [--presets] [--set g|lN:param=value]\n");
     return 1;
   }
   float seconds = argc > 2 && argv[2][0] != '-' ? static_cast<float>(atof(argv[2])) : 30.0f;
   rig.Init();
   bool demo = false;
+  bool presets = false;
   for (int i = 2; i < argc; ++i) {
     if (!strcmp(argv[i], "--clock") && i + 1 < argc) rig.clock_ms = static_cast<float>(atof(argv[++i]));
     if (!strcmp(argv[i], "--demo")) demo = true;
+    if (!strcmp(argv[i], "--preset") && i + 1 < argc) {
+      // Factory preset 1..8, as loaded on the module (its loops' seed).
+      int n = atoi(argv[++i]) - 1;
+      FactoryPreset(n, &rig.state);
+      rig.state.preset = n;
+      rig.generator.Init(PresetSeed(n));
+    }
+    if (!strcmp(argv[i], "--presets")) presets = true;
     if (!strcmp(argv[i], "--delay-all")) {
       for (int l = 0; l < kNumLanes; ++l) rig.state.global[G_DELAY_SEND_1 + l] = 1.0f;
     }
@@ -159,7 +169,20 @@ int main(int argc, char** argv) {
     }
   }
   std::vector<int16_t> out;
-  if (!demo) {
+  if (presets) {
+    // Every factory preset in turn, `seconds` each, changed as on the module:
+    // a fade, then a clean start (rendered here as a short silence).
+    for (int n = 0; n < kNumPresets; ++n) {
+      FactoryPreset(n, &rig.state);
+      rig.state.preset = n;
+      rig.generator.RequestReseed(PresetSeed(n));
+      rig.processor.RequestReset();
+      rig.Run(seconds, &out);
+      char name[64];
+      snprintf(name, sizeof(name), "%d %s", n + 1, PresetName(n));
+      rig.Report(name);
+    }
+  } else if (!demo) {
     rig.Run(seconds, &out);
     rig.Report("render");
   } else {

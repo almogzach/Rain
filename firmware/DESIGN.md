@@ -103,8 +103,9 @@ STEPS keeps the whole scale over the first fifth of its travel, then drops notes
 
 - MODE: tap to go lanes → generator → FX 1 → 2 → 3 → 4 → generator. Hold 1.5 s to switch PITCH to octaves.
 - LOAD: tap to go back to the lanes, or to the next lane.
-- FREEZE: tap to hold the loop (FREEZE light on). Hold 1 s to turn the reverse delay on or off.
-- FREEZE + LOAD: save.
+- FREEZE: tap to hold the loop (FREEZE light on). Hold 1 s and let go to turn the reverse delay on or off.
+- FREEZE held + POSITION: browse the 8 presets (beta 4, below). Let go of FREEZE to load the one shown.
+- FREEZE + LOAD: save into the preset (the one browsed to, or the current one), when either button is let go. Hold both 3 s (the lights fill red from 1 s): that slot goes back to its factory preset and plays.
 - Power-on + LOAD: V/OCT calibration, as on Overcast.
 - Power-on + MODE: CPU meter.
 
@@ -125,7 +126,31 @@ STEPS keeps the whole scale over the first fifth of its travel, then drops notes
 - Generator screen: the lights glow dim red and flash red on notes.
 - Stepped knobs (scale, length, rate, register, sound, delay note, chorus mode, tempo ratio) show their step for a moment: the light gives the step 1–4 of its group, green for steps 1–4, orange for 5–8, red for 9–12.
 
-## Factory sound
+## Presets (beta 4)
+
+Eight slots. A slot plays its factory preset until you save into it.
+
+- **Browse:** hold FREEZE; after a quarter second the light shows the current preset (green 1–4, orange 5–8, the light 1–4 of its group). Turn POSITION: the light follows (relative, from the current preset; the knob's ends reach presets 1 and 8). POSITION's own parameter does not move, and takes the knob over relatively afterwards.
+- **Load:** let go of FREEZE. The sound fades out (80 ms), the slot's sound loads, the lanes and the delay, chorus and reverb start empty, the generator draws the preset's loops from its own seed (a preset opens with the same phrase every time), and it plays. The panel stays where it was (screen, lane, page); the loop hold is released. Back on the preset it started from: nothing happens (a cancel). A load does not write flash.
+- **Save:** FREEZE + LOAD, in either order, let go of either: the whole sound goes into the browsed slot (or the current one) and that slot becomes the power-on preset. Four orange blinks.
+- **Factory restore:** hold FREEZE + LOAD 3 s. The target slot's light shows for 1 s, then the four lights fill red; at 3 s the slot is a factory slot again, and loads.
+- **Power-on:** the last slot saved into (preset 1 at first). A user slot comes back as it was saved, panel position included.
+- **Flash:** the eight slots are one 840-byte block (`Bank`, magic 0xd6) in sector 11, written with stmlib's ParsimoniousSave (about 150 saves between sector erases). Beta 1–3 saves are not read: the slots start as the factory presets.
+
+| # | Preset | Scale | Tempo | Loop | Lanes (1–4) | Effects |
+|---|---|---|---|---|---|---|
+| 1 | Rain | Dorian, 6 notes | 73 | 8 steps, comes and goes | DX7 VIC RHODES C3 ×1 · VIBE 1 C4 ×2 · Strings C2 ÷4 · Choir C3 ÷8 | Dotted delay on piano and vibes; little chorus; 7.6 s plate on all |
+| 2 | Kyoto | In-sen | 66 | 7 steps, mostly repeats | DX7 KOTO C4 ×1 · FM flute C5 ÷2 · Strings drone C2 ÷8 · DX7 BELL C C4 ÷6 | 1-tick tape echo (wow) on koto, flute, bell; chorus on the flute only; 6 s plate |
+| 3 | Glass Cathedral | Lydian, 6 notes | 50 | 8 steps, mostly new | DX7 ICE PAD 2 C4 ÷4 · FM glass C5 ×1 · Strings C2 ÷8 · Choir C4 ÷6 | 1⅓-tick delay, 10 repeats, on the glass only; ensemble chorus on pad, strings, choir; 18 s plate |
+| 4 | Berlin | Minor, 5 notes | 118 | 6 steps, locked | DX7 Mooger Low C2 ×2 · DX7 ANALOG A C4 ×4 · Saw strings C3 ÷4 · FM bells C5 ×1 | ¾-tick delay on arp and bells; chorus II on the pad; short plate, bass dry; tape |
+| 5 | Desert | Hijaz | 84 | 12 steps, evolving | DX7 SITAR C4 ×2 · Choir "ah" C3 ÷4 · DX7 CELLO 1 C2 ÷2 · FM reed C4 ×1 | ⅔-tick warbling tape echo on sitar and reed; no chorus; dark 5 s plate; warm tape |
+| 6 | Reverse Dreams | Whole tone | 60 | 12 steps, shuffled | DX7 SOFT EP C4 ×1 · DX7 Etherial5a C3 ÷4 · DX7 GLOKENSPL C5 ×3/2 · Strings C2 ÷8 | Reverse delay 1½ ticks on EP, pad, glock; chorus I+II; airy 10 s plate; wide |
+| 7 | Chamber | Harmonic minor, 5 notes | 92 | 16 steps, mostly repeats | DX7 CELLO 1 C2 ÷2 · VIOLAS C3 ×1 · VIOLINS 2 C4 ×1 · FR HORNS C3 ÷4 | No delay, no chorus; a 3 s hall plate; legato |
+| 8 | Lo-fi Sunday | Mixolydian, 5 notes | 82 | 8 steps, mostly repeats | DX7 WINTRHODES C4 ×1 · Organ, rotary slow C3 ÷4 · DX7 ELEC BASS C2 ×1 · Choir "oo" C3 ÷8 | Wobbly dotted echo; chorus on piano and choir; small room; tape 0.6; DJ low-pass; jitter 0.55 |
+
+All in C at PITCH noon. Their volumes are set so that each measures −29.6 LUFS like preset 1 (`test/render.cc --presets`, gated K-weighted loudness); lanes within a preset are balanced to a few dB of each other. Seeds were chosen with `test/seed_search.cc` so every lane plays about as often as its density asks (a locked loop with an unlucky seed can leave a lane silent), and by ear for the locked bass lines (Berlin: C B♭ E♭ G C; Lo-fi: C B♭ D C). CPU: 73–81% with every lane busy (`cpu_estimate.py --presets`).
+
+## Factory sound (preset 1)
 
 C dorian at PITCH noon, 73 BPM internal tempo, LOCK at 10 o'clock (loops come and go).
 
@@ -140,7 +165,7 @@ Effects: a dotted delay (1.5 ticks), a long plate at 42%, and a little chorus.
 
 ## Under the hood
 
-- `generator.*`: clock, lanes, scales (`scales.h`), lock loop. `state.*`: panel state, factory sound, saved record (magic 0xd5; Overcast's is 0xb7).
+- `generator.*`: clock, lanes, scales (`scales.h`), lock loop (seeded per preset). `state.*`: panel state, saved record (magic 0xd5; Overcast's is 0xb7), the preset bank (magic 0xd6). `presets.*`: the eight factory presets. `settings.*`: the slots (`PresetSlots`, also in the host tests) and flash.
 - `dsp/lane_engines.h` is generated from Overcast's `poly4/dsp/engines.h` by `tools/fork_engines.py`. It is the same DSP, with one voice per lane, the ensemble/rotary moved after the lane filter, and the Choir's formants on one channel. `dsp/lane_dx.h` is Overcast's DX7 engine for a lane. `dsp/mono_juno_filter.h` is Overcast's Juno filter on one channel.
 - `dsp/rain_processor.*`: lanes + input → four buses in one pass (dry, delay, chorus, reverb sends) → tape delay (fully wet, 1.0 s here) → chorus (fully wet; echoes join its bus) → plate (wet; echoes and chorus join) → dry + returns × global dry/wet, × 0.768 (keeps beta 2's level) → master. Functions are aligned to 16 bytes (`-falign-functions=16`): without it, where the linker put the DX7 and delay loops moved the estimate by up to 8%.
 - **CPU governor:** past 85% load, the quietest lane fades out (4 ms).
@@ -151,6 +176,7 @@ Effects: a dotted delay (1.5 ticks), a long plate at 42%, and a little chorus.
 
 Build: `./build.sh` at the repository root. Tests, from `eurorack/` (after a build, which links `rain` and `poly4` there):
 
-- `bash rain/test/build_host.sh rain_test` (109 checks);
-- `bash rain/test/build_host.sh render`, then `build/rain_test/render out.wav --demo` (audition);
-- `bash rain/test/build_bench.sh && python3 rain/test/cpu_estimate.py $PWD/build/rain_bench/bench.elf`.
+- `bash rain/test/build_host.sh rain_test` (246 checks);
+- `bash rain/test/build_host.sh render`, then `build/rain_test/render out.wav --demo` (audition), `--preset N` (one preset) or `--presets` (all eight, `seconds` each);
+- `bash rain/test/build_host.sh seed_search`, then `build/rain_test/seed_search N` (a preset's loop seed);
+- `bash rain/test/build_bench.sh && python3 rain/test/cpu_estimate.py $PWD/build/rain_bench/bench.elf [--presets|--all]`.

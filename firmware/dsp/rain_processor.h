@@ -68,6 +68,12 @@ class Processor {
                ShortFrame* output, size_t size, float output_level);
 
   inline void set_mute(bool mute) { mute_ = mute; }
+  // Mute ramp: 4 ms normally; a preset change fades out over longer.
+  inline void set_mute_time(float seconds) { mute_time_ = seconds; }
+  // At the next block: every lane silent, the delay, chorus and reverb
+  // emptied (a preset starts clean). Safe from the main loop while muted.
+  inline void RequestReset() { reset_ = true; }
+  inline bool reset_pending() const { return reset_; }
   // CPU load of the last block (0..1), from the cycle counter.
   inline void set_load(float load) { load_ = load; }
   inline uint32_t shed_count() const { return shed_count_; }
@@ -81,8 +87,18 @@ class Processor {
   poly4::TapeDelay delay_;
   poly4::PlateReverb reverb_;
   poly4::Master master_;
+  void Reset();
+
   bool mute_;
   float mute_gain_;
+  float mute_time_;
+  volatile bool reset_;
+  uint8_t* delay_buffer_;
+  size_t delay_buffer_size_;
+  int16_t* reverb_buffer_;
+  int16_t* predelay_buffer_;
+  float* chorus_buffer_;
+  float* lane_buffers_;
   float load_;
   int32_t shed_cooldown_;
   uint32_t shed_count_;

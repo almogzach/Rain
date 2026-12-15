@@ -7,7 +7,7 @@ mkdir -p build/rain_test
 g++ -std=gnu++11 -O2 -g -DTEST -Wall -Werror -Wno-unused-local-typedefs -I. \
   -o "build/rain_test/$NAME" \
   "rain/test/$NAME.cc" \
-  rain/generator.cc rain/state.cc rain/controls.cc $(ls rain/ui.cc 2>/dev/null) \
+  rain/generator.cc rain/state.cc rain/presets.cc rain/settings.cc rain/controls.cc $(ls rain/ui.cc 2>/dev/null) \
   rain/dsp/lane.cc rain/dsp/rain_processor.cc \
   poly4/config.cc poly4/resources.cc \
   poly4/dsp/tape_delay.cc poly4/dsp/plate_reverb.cc \

@@ -1,5 +1,5 @@
 // Rain — host tests: scales, generator, lanes, saved record, controls,
-// CPU governor.
+// CPU governor, presets.
 
 #include <cmath>
 #include <cstdio>
@@ -9,7 +9,9 @@
 #include "rain/controls.h"
 #include "rain/dsp/rain_processor.h"
 #include "rain/generator.h"
+#include "rain/presets.h"
 #include "rain/scales.h"
+#include "rain/settings.h"
 #include "rain/state.h"
 #include "rain/ui.h"
 
@@ -691,8 +693,9 @@ static void TestUi() {
   both[SWITCH_FREEZE] = true;
   for (int i = 0; i < 30; ++i) ui.Tick(t++, both);
   for (int i = 0; i < 50; ++i) ui.Tick(t++, up);
-  CHECK(ui.TakeRequest() == UI_REQUEST_SAVE_STATE && s.lane_index == 1 && s.hold == false,
-        "FREEZE + LOAD: save, nothing else");
+  CHECK(ui.TakeRequest() == UI_REQUEST_SAVE_PRESET && ui.request_slot() == 0 &&
+        s.lane_index == 1 && s.hold == false,
+        "FREEZE + LOAD: save into the current preset, nothing else");
   // LOAD held while a knob turns: the LOAD layer, no lane change.
   CHECK(!s.load_held, "LOAD released");
   LedFrame frame;
@@ -741,6 +744,318 @@ static void TestSendLights() {
   for (int i = 0; i < 50; ++i) ui.Tick(t++, up);
 }
 
+
+// Beta 4: the eight factory presets.
+static void TestPresets() {
+  State d;
+  DefaultState(&d);
+  State p;
+  DefaultState(&p);
+  FactoryPreset(0, &p);
+  bool same = memcmp(p.lane, d.lane, sizeof(p.lane)) == 0 &&
+      memcmp(p.global, d.global, sizeof(p.global)) == 0;
+  CHECK(same && d.preset == 0, "preset 1 is the power-on factory sound");
+  CHECK(PresetSeed(0) == kDefaultSeed, "preset 1 keeps the beta 1-3 loops");
+  // Beta 3's factory values (the sound users know).
+  CHECK(fabsf(d.global[G_TEMPO] - 0.5f) < 0.001f &&
+        fabsf(d.global[G_REVERB_DECAY] - 0.7f) < 0.001f &&
+        fabsf(d.global[G_REVERB_PREDELAY] - 0.35f) < 0.001f &&
+        fabsf(d.global[G_REVERB_MIX] - 0.56f) < 1e-6f,
+        "preset 1: beta 3's tempo, decay, pre-delay, reverb level");
+  int scales = 0;
+  for (int n = 0; n < kNumPresets; ++n) {
+    State s;
+    DefaultState(&s);
+    s.screen = SCREEN_FX;
+    s.lane_index = 3;
+    FactoryPreset(n, &s);
+    bool in_range = true;
+    for (int l = 0; l < kNumLanes; ++l) {
+      for (int k = 0; k < LANE_PARAM_LAST; ++k) {
+        in_range = in_range && s.lane[l][k] >= 0.0f && s.lane[l][k] <= 1.0f;
+      }
+    }
+    for (int g = 0; g < G_LAST; ++g) {
+      in_range = in_range && s.global[g] >= 0.0f && s.global[g] <= 1.0f;
+    }
+    CHECK(in_range, "preset %d: every value 0..1", n + 1);
+    CHECK(s.screen == SCREEN_FX && s.lane_index == 3, "preset %d leaves the panel", n + 1);
+    CHECK(PresetName(n) && strlen(PresetName(n)) > 2, "preset %d has a name", n + 1);
+    for (int m = 0; m < n; ++m) {
+      CHECK(PresetSeed(m) != PresetSeed(n), "presets %d and %d: own seeds", m + 1, n + 1);
+      State o;
+      DefaultState(&o);
+      FactoryPreset(m, &o);
+      int scale_m = static_cast<int>(o.global[G_SCALE] * kNumScales);
+      int scale_n = static_cast<int>(s.global[G_SCALE] * kNumScales);
+      CHECK(scale_m != scale_n, "presets %d and %d: different scales", m + 1, n + 1);
+    }
+    ++scales;
+  }
+  CHECK(fabsf(TempoValue(73.4847f) - 0.5f) < 0.001f && fabsf(DecayValue(4.0f) - 0.5f) < 0.001f,
+        "unit helpers");
+  // STEPS keeps the asked number of notes.
+  int8_t notes[8];
+  CHECK(ActiveNotes(5, StepsValue(5, 7), notes) == 5 &&
+        ActiveNotes(3, StepsValue(6, 7), notes) == 6 &&
+        ActiveNotes(10, StepsValue(5, 5), notes) == 5, "StepsValue");
+}
+
+static void TestPresetSlots() {
+  PresetSlots slots;
+  State s;
+  slots.Init(NULL, &s);
+  State f;
+  DefaultState(&f);
+  CHECK(slots.active() == 0 && s.preset == 0 && !slots.user(0) &&
+        memcmp(s.global, f.global, sizeof(s.global)) == 0, "no bank: preset 1, factory");
+  // Edit, save into slot 3 (index 2).
+  s.lane[1][LANE_CUTOFF] = 0.1f;
+  s.global[G_SCALE] = StepValue(11, kNumScales);
+  s.screen = SCREEN_GENERATOR;
+  slots.Save(2, &s);
+  CHECK(slots.user(2) && slots.active() == 2 && s.preset == 2, "saved into slot 3");
+  // Load slot 5: factory preset 5, the panel stays.
+  slots.Load(4, &s);
+  State p5;
+  DefaultState(&p5);
+  FactoryPreset(4, &p5);
+  CHECK(s.preset == 4 && memcmp(s.global, p5.global, sizeof(s.global)) == 0 &&
+        s.screen == SCREEN_GENERATOR, "slot 5: factory preset 5, panel unchanged");
+  CHECK(slots.active() == 2, "a load does not change the power-on slot");
+  // Back to slot 3: the save.
+  s.hold = true;
+  slots.Load(2, &s);
+  CHECK(fabsf(s.lane[1][LANE_CUTOFF] - 0.1f) < 0.003f &&
+        static_cast<int>(s.global[G_SCALE] * kNumScales) == 11 && !s.hold && s.preset == 2,
+        "slot 3: the saved sound (loop hold released)");
+  // Power-on with that bank: slot 3, as saved (panel too).
+  Bank stored = slots.bank();
+  PresetSlots again;
+  State boot;
+  again.Init(&stored, &boot);
+  CHECK(boot.preset == 2 && boot.screen == SCREEN_GENERATOR &&
+        fabsf(boot.lane[1][LANE_CUTOFF] - 0.1f) < 0.003f, "power-on: the last saved slot");
+  // Restore slot 3: factory preset 3, no longer a user slot.
+  slots.Restore(2, &s);
+  State p3;
+  DefaultState(&p3);
+  FactoryPreset(2, &p3);
+  CHECK(!slots.user(2) && s.preset == 2 &&
+        memcmp(s.lane, p3.lane, sizeof(s.lane)) == 0, "restore: factory preset 3");
+  // A beta 1-3 record or garbage in the bank's place: factory presets.
+  Bank junk;
+  memset(&junk, 0xa5, sizeof(junk));
+  PresetSlots fresh;
+  fresh.Init(&junk, &boot);
+  CHECK(fresh.active() == 0 && !fresh.user(0) && boot.preset == 0, "foreign data: factory");
+}
+
+static void BrowseRig(State* s, Controls* c, Ui* ui, RawInputs* raw,
+                      CalibrationData* cal) {
+  DefaultState(s);
+  cal->pitch_offset = 66.67f;
+  cal->pitch_scale = -84.26f;
+  for (int i = 0; i < clouds::ADC_CHANNEL_LAST; ++i) cal->offset[i] = 0.505f;
+  c->Init(cal, s);
+  ui->Init(s, c, 200, false, false, BOOT_OK, 0);
+  for (int i = 0; i < clouds::ADC_CHANNEL_LAST; ++i) raw->adc[i] = 0.505f;
+  raw->freeze_gate = raw->trigger_gate = false;
+  for (int k = 0; k < kNumKnobs; ++k) SetKnob(raw, k, 0.5f);
+}
+
+static void TestBrowse() {
+  State s;
+  Controls c;
+  Ui ui;
+  RawInputs raw;
+  CalibrationData cal;
+  BrowseRig(&s, &c, &ui, &raw, &cal);
+  uint32_t t = 0;
+  bool up[SWITCH_LAST] = { false, false, false };
+  bool freeze[SWITCH_LAST] = { false, false, true };
+  auto tick = [&](const bool* sw, int ms) {
+    for (int i = 0; i < ms; ++i) {
+      ui.Tick(t++, sw);
+      c.Process(raw);
+    }
+  };
+  tick(up, 1500);
+  float density = s.lane[0][LANE_DENSITY];
+  // FREEZE held: the current preset shows (light 1 green).
+  tick(freeze, 300);
+  LedFrame frame;
+  uint32_t notes[kNumLanes] = { 0, 0, 0, 0 };
+  ui.Paint(t, notes, 0.3f, &frame);
+  CHECK(s.freeze_held && frame.green[0] > 0 && frame.red[0] == 0 && frame.green[1] == 0,
+        "FREEZE held: preset 1 shows");
+  // Turn POSITION right: preset 7 (light 3 orange), POSITION's parameter
+  // stays.
+  for (int b = 0; b < 300; ++b) {
+    SetKnob(&raw, KNOB_POSITION, 0.5f + 0.42f * b / 300.0f);
+    tick(freeze, 1);
+  }
+  tick(freeze, 50);
+  ui.Paint(t, notes, 0.3f, &frame);
+  int slot = c.browse_slot();
+  CHECK(slot == 6, "POSITION to 0.92: slot 7 (%d)", slot + 1);
+  CHECK(frame.red[2] > 0 && frame.green[2] > 0 && frame.green[0] == 0, "light 3 orange");
+  CHECK(s.lane[0][LANE_DENSITY] == density, "the density did not move");
+  tick(up, 30);
+  CHECK(ui.TakeRequest() == UI_REQUEST_LOAD_PRESET && ui.request_slot() == 6 && !s.hold,
+        "release: load preset 7, the loop hold untouched");
+  ui.Paint(t, notes, 0.3f, &frame);
+  CHECK(frame.red[2] == 255 && frame.green[2] == 255, "the loaded slot shows");
+  // The main loop loads it.
+  PresetSlots slots;
+  State dummy;
+  slots.Init(NULL, &dummy);
+  slots.Load(6, &s);
+  c.ReanchorKnobs();
+  // POSITION turns back a little: the new preset's density moves from where
+  // it is (no jump to the knob).
+  float loaded = s.lane[0][LANE_DENSITY];
+  tick(up, 1000);
+  SetKnob(&raw, KNOB_POSITION, 0.9f);
+  tick(up, 100);
+  CHECK(fabsf(s.lane[0][LANE_DENSITY] - loaded) < 0.05f, "no jump after a load (%.2f -> %.2f)",
+        loaded, s.lane[0][LANE_DENSITY]);
+  // Browse and come back to the same preset: nothing.
+  tick(freeze, 20);
+  for (int b = 0; b < 100; ++b) { SetKnob(&raw, KNOB_POSITION, 0.9f - 0.3f * b / 100.0f); tick(freeze, 1); }
+  CHECK(c.browse_slot() != 6, "browsed away (%d)", c.browse_slot() + 1);
+  for (int b = 0; b < 100; ++b) { SetKnob(&raw, KNOB_POSITION, 0.6f + 0.3f * b / 100.0f); tick(freeze, 1); }
+  tick(freeze, 50);
+  CHECK(c.browse_slot() == 6, "back on 7 (%d)", c.browse_slot() + 1);
+  tick(up, 30);
+  CHECK(ui.TakeRequest() == UI_REQUEST_NONE && !s.hold, "back where it started: nothing");
+  // FREEZE taps and holds still work.
+  tick(freeze, 80); tick(up, 30);
+  CHECK(s.hold, "FREEZE tap: hold");
+  tick(freeze, 80); tick(up, 30);
+  CHECK(!s.hold, "FREEZE tap: released");
+  bool reverse = s.reverse;
+  tick(freeze, 1200);
+  CHECK(s.reverse == reverse, "reverse waits for the release");
+  tick(up, 30);
+  CHECK(s.reverse != reverse && !s.hold, "FREEZE held 1 s: reverse");
+  tick(up, 900);  // past the toggle blinks
+  // FREEZE + LOAD after a browse: save into the browsed slot.
+  bool both[SWITCH_LAST] = { false, true, true };
+  tick(freeze, 20);
+  for (int b = 0; b < 100; ++b) { SetKnob(&raw, KNOB_POSITION, 0.9f - 0.9f * b / 100.0f); tick(freeze, 1); }
+  tick(freeze, 30);
+  CHECK(c.browse_slot() == 0, "browsed to 1 (%d)", c.browse_slot() + 1);
+  tick(both, 200);
+  ui.Paint(t, notes, 0.3f, &frame);
+  CHECK(frame.green[0] > 0 && frame.red[0] == 0, "FREEZE + LOAD: the target slot shows");
+  CHECK(ui.TakeRequest() == UI_REQUEST_NONE, "nothing while both are held");
+  tick(freeze, 20);
+  CHECK(ui.TakeRequest() == UI_REQUEST_SAVE_PRESET && ui.request_slot() == 0,
+        "LOAD let go: save into slot 1");
+  tick(up, 30);
+  CHECK(ui.TakeRequest() == UI_REQUEST_NONE && s.lane_index == 0, "FREEZE let go: nothing more");
+  // FREEZE + LOAD held 3 s: factory restore of the current slot, red fill.
+  s.preset = 3;
+  bool load_only[SWITCH_LAST] = { false, true, false };
+  tick(load_only, 20);
+  tick(both, 2000);
+  ui.Paint(t, notes, 0.3f, &frame);
+  CHECK(frame.red[0] == 255 && frame.green[0] == 0 && frame.red[3] == 0,
+        "2 s: the red fill half way");
+  tick(both, 1100);
+  CHECK(ui.TakeRequest() == UI_REQUEST_RESTORE_PRESET && ui.request_slot() == 3,
+        "3 s: restore slot 4");
+  tick(up, 30);
+  CHECK(ui.TakeRequest() == UI_REQUEST_NONE && s.lane_index == 0,
+        "release after a restore: nothing, no lane change");
+}
+
+static void TestPresetChange() {
+  static uint8_t delay_buffer[32000 * 3];
+  static int16_t reverb_buffer[poly4::kPlateBufferSize];
+  static int16_t predelay_buffer[poly4::kPredelaySize];
+  static float chorus_buffer[2 * poly4::kChorusBufferSize];
+  static float lane_buffers[kNumLanes * kLaneBufferSize];
+  static Processor processor;
+  State s;
+  DefaultState(&s);
+  CalibrationData cal;
+  cal.pitch_offset = 66.67f;
+  cal.pitch_scale = -84.26f;
+  for (int i = 0; i < clouds::ADC_CHANNEL_LAST; ++i) cal.offset[i] = 0.505f;
+  Controls c;
+  c.Init(&cal, &s);
+  Generator g;
+  g.Init();
+  processor.Init(delay_buffer, sizeof(delay_buffer), reverb_buffer, predelay_buffer,
+                 chorus_buffer, lane_buffers);
+  ShortFrame in[kBlockSize];
+  ShortFrame out[kBlockSize];
+  memset(in, 0, sizeof(in));
+  auto run = [&](int blocks, float* peak) {
+    *peak = 0.0f;
+    for (int b = 0; b < blocks; ++b) {
+      c.BuildParams();
+      NoteEvent e[kNumLanes];
+      g.Process(c.generator_params(), e);
+      for (int l = 0; l < kNumLanes; ++l) if (e[l].on) processor.NoteOn(l, e[l]);
+      c.SetDelayTime(g.tick_ms(), processor.max_delay());
+      processor.Process(c.processor_params(), in, out, kBlockSize, 0.45f);
+      for (size_t n = 0; n < kBlockSize; ++n) {
+        float a = fabsf(out[n].l / 32768.0f);
+        if (a > *peak) *peak = a;
+      }
+    }
+  };
+  float peak;
+  run(8000, &peak);
+  CHECK(peak > 0.01f, "preset 1 plays (%.3f)", peak);
+  // The main loop's change: fade out, load, reset, reseed, fade in.
+  processor.set_mute_time(0.08f);
+  processor.set_mute(true);
+  run(90, &peak);
+  run(5, &peak);
+  CHECK(peak == 0.0f, "faded out after 90 ms");
+  FactoryPreset(5, &s);
+  g.RequestReseed(PresetSeed(5));
+  processor.RequestReset();
+  run(1, &peak);
+  CHECK(!processor.reset_pending(), "reset done in one block");
+  bool idle = true;
+  for (int l = 0; l < kNumLanes; ++l) idle = idle && processor.lane(l).Idle();
+  CHECK(idle, "every lane silent after the reset");
+  processor.set_mute_time(0.004f);
+  processor.set_mute(false);
+  // Nothing plays before the new preset's first notes: no old tails.
+  run(1, &peak);
+  CHECK(peak == 0.0f, "no tails of the old preset");
+  run(6000, &peak);
+  CHECK(peak > 0.01f, "preset 6 plays (%.3f)", peak);
+  // The same preset loaded twice opens with the same notes.
+  Generator a, b;
+  a.Init(PresetSeed(3));
+  b.Init(1234);
+  b.RequestReseed(PresetSeed(3));
+  State p4;
+  DefaultState(&p4);
+  FactoryPreset(3, &p4);
+  Controls ca;
+  ca.Init(&cal, &p4);
+  bool same = true;
+  int count = 0;
+  for (int blk = 0; blk < 4000; ++blk) {
+    NoteEvent ea[kNumLanes], eb[kNumLanes];
+    a.Process(ca.generator_params(), ea);
+    b.Process(ca.generator_params(), eb);
+    for (int l = 0; l < kNumLanes; ++l) {
+      if (ea[l].on != eb[l].on || (ea[l].on && ea[l].note != eb[l].note)) same = false;
+      if (ea[l].on) ++count;
+    }
+  }
+  CHECK(same && count > 20, "a preset's loops come back the same (%d notes)", count);
+}
+
 int main() {
   TestScales();
   TestGeneratorClock();
@@ -755,6 +1070,10 @@ int main() {
   TestControls();
   TestUi();
   TestSendLights();
+  TestPresets();
+  TestPresetSlots();
+  TestBrowse();
+  TestPresetChange();
   printf("%d checks, %d failures\n", checks, failures);
   return failures ? 1 : 0;
 }

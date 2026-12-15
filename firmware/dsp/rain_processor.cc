@@ -38,18 +38,32 @@ void Processor::Init(uint8_t* delay_buffer, size_t delay_buffer_size,
                      float* chorus_buffer, float* lane_buffers) {
   InitSineTable();
   dx_algorithms.Init();
-  for (int l = 0; l < kNumLanes; ++l) {
-    lane_[l].Init(lane_buffers + l * kLaneBufferSize, &dx_algorithms);
-  }
-  chorus_.Init(chorus_buffer);
-  delay_.Init(delay_buffer, delay_buffer_size);
-  reverb_.Init(reverb_buffer, predelay_buffer);
+  delay_buffer_ = delay_buffer;
+  delay_buffer_size_ = delay_buffer_size;
+  reverb_buffer_ = reverb_buffer;
+  predelay_buffer_ = predelay_buffer;
+  chorus_buffer_ = chorus_buffer;
+  lane_buffers_ = lane_buffers;
+  Reset();
   master_.Init();
   mute_ = false;
   mute_gain_ = 0.0f;
+  mute_time_ = 0.004f;
+  reset_ = false;
   load_ = 0.0f;
   shed_cooldown_ = 0;
   shed_count_ = 0;
+  global_mix_ = 1.0f;
+  peak_ = 0.0f;
+}
+
+void Processor::Reset() {
+  for (int l = 0; l < kNumLanes; ++l) {
+    lane_[l].Init(lane_buffers_ + l * kLaneBufferSize, &dx_algorithms);
+  }
+  chorus_.Init(chorus_buffer_);
+  delay_.Init(delay_buffer_, delay_buffer_size_);
+  reverb_.Init(reverb_buffer_, predelay_buffer_);
   delay_return_ = 0.0f;
   chorus_return_ = 0.0f;
   reverb_return_ = 0.0f;
@@ -59,12 +73,14 @@ void Processor::Init(uint8_t* delay_buffer, size_t delay_buffer_size,
   for (int i = 0; i <= kNumLanes; ++i) {
     delay_energy_[i] = chorus_energy_[i] = 0.0f;
   }
-  global_mix_ = 1.0f;
-  peak_ = 0.0f;
 }
 
 void Processor::Process(const ProcessorParams& p, const ShortFrame* input,
                         ShortFrame* output, size_t size, float output_level) {
+  if (reset_) {
+    reset_ = false;
+    Reset();
+  }
   // 0. CPU governor: past kShedLoad, the quietest lane fades out.
   if (shed_cooldown_ > 0) --shed_cooldown_;
   if (load_ > kShedLoad && shed_cooldown_ == 0) {
@@ -273,7 +289,7 @@ void Processor::Process(const ProcessorParams& p, const ShortFrame* input,
   // 7. Mute ramp (flash writes), level meter, output.
   float level = output_level * 32767.0f;
   float mute_target = mute_ ? 0.0f : 1.0f;
-  const float kMuteStep = 1.0f / (0.004f * kSampleRate);
+  const float kMuteStep = 1.0f / (mute_time_ * kSampleRate);
   float peak = peak_ * 0.995f;
   for (size_t n = 0; n < size; ++n) {
     if (mute_gain_ < mute_target) {

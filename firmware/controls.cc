@@ -60,6 +60,10 @@ void Controls::Init(CalibrationData* calibration, State* state,
   knob_travel_ = 0.0f;
   last_stepped_param_ = -1;
   last_stepped_at_ = 0;
+  browse_active_ = false;
+  browse_value_ = 0.0f;
+  browse_slot_ = state_->preset;
+  browse_travel_ = 0.0f;
   for (int i = 0; i < STEP_LAST; ++i) step_[i] = -1;
   cv_lock_ = cv_density_ = cv_range_ = 0.0f;
   previous_trigger_ = false;
@@ -151,6 +155,14 @@ void Controls::ProcessKnobs() {
       }
       break;
   }
+  if (state_->freeze_held && !browse_active_) {
+    browse_active_ = true;
+    browse_slot_ = state_->preset & 7;
+    browse_value_ = StepValue(browse_slot_, kNumSlots);
+    browse_travel_ = 0.0f;
+  } else if (!state_->freeze_held) {
+    browse_active_ = false;
+  }
   int key = layer * kNumLanes + (state_->lane_index & 3);
   if (key != layer_key_) {
     layer_key_ = key;
@@ -184,6 +196,26 @@ void Controls::ProcessKnobs() {
     previous_knob_[k] = tracked;
     moved_at_[k] = clock_;
     knob_travel_ += fabsf(tracked - before);
+
+    if (k == KNOB_POSITION && browse_active_) {
+      // Browsing the presets: relative from the current slot, reaching the
+      // first and last slots with the knob's ends. The parameter stays put
+      // and takes the knob over relatively afterwards (no jump).
+      float v = browse_value_;
+      float delta = tracked - before;
+      if (delta > 0.0f) {
+        float room = 1.0f - before;
+        v = room > 0.001f ? v + delta * (1.0f - v) / room : 1.0f;
+      } else {
+        v = before > 0.001f ? v + delta * v / before : 0.0f;
+      }
+      CONSTRAIN(v, 0.0f, 1.0f);
+      browse_value_ = v;
+      browse_slot_ = Quantize(v, kNumSlots, browse_slot_, kStepHysteresis);
+      browse_travel_ += fabsf(delta);
+      caught_[k] = false;
+      continue;
+    }
 
     int param = LayerParam(layer_, k);
     float* value = ParamPtr(state_, param);

@@ -13,6 +13,12 @@ void Ui::Init(State* state, Controls* controls, uint8_t brightness,
   controls_ = controls;
   brightness_ = brightness;
   request_ = UI_REQUEST_NONE;
+  request_slot_ = 0;
+  combo_ = false;
+  combo_fired_ = false;
+  combo_at_ = 0;
+  feedback_slot_ = 0;
+  state_->freeze_held = false;
   for (int i = 0; i < SWITCH_LAST; ++i) {
     was_pressed_[i] = false;
     consumed_[i] = false;
@@ -54,18 +60,21 @@ void Ui::Tick(uint32_t now, const bool* pressed) {
       was_pressed_[i] = true;
       OnPress(i, now);
     } else if (pressed[i] && !consumed_[i] && !long_fired_[i]) {
-      if (i != SWITCH_FREEZE && travel - knob_travel_at_press_[i] > kShiftTravel) {
+      // FREEZE acts on release (tap, 1 s hold, or a browse), see below.
+      if (i == SWITCH_FREEZE) continue;
+      if (travel - knob_travel_at_press_[i] > kShiftTravel) {
         consumed_[i] = true;  // a knob was turned: LOAD layer use
-      } else {
-        uint32_t hold = i == SWITCH_FREEZE ? kFreezeHold : kLongHold;
-        if (now - press_time_[i] >= hold) {
-          long_fired_[i] = true;
-          OnLongPress(i, now);
-        }
+      } else if (now - press_time_[i] >= kLongHold) {
+        long_fired_[i] = true;
+        OnLongPress(i, now);
       }
     } else if (!pressed[i] && was_pressed_[i]) {
       was_pressed_[i] = false;
-      if (i != SWITCH_FREEZE && travel - knob_travel_at_press_[i] > kShiftTravel) {
+      if (i == SWITCH_FREEZE) {
+        OnFreezeRelease(now);
+        continue;
+      }
+      if (travel - knob_travel_at_press_[i] > kShiftTravel) {
         consumed_[i] = true;
       }
       if (!consumed_[i] && !long_fired_[i]) {
@@ -73,19 +82,91 @@ void Ui::Tick(uint32_t now, const bool* pressed) {
       }
     }
   }
+  UpdateCombo(now, pressed);
   bool normal = mode_ == UI_MODE_NORMAL;
   state_->load_held = normal && pressed[SWITCH_LOAD] && was_pressed_[SWITCH_LOAD];
 }
 
 void Ui::OnPress(int i, uint32_t now) {
   if (mode_ != UI_MODE_NORMAL) return;
+  if (i == SWITCH_FREEZE) {
+    // POSITION browses the presets while FREEZE is down (Controls).
+    state_->freeze_held = true;
+  }
   bool combo = (i == SWITCH_FREEZE && was_pressed_[SWITCH_LOAD]) ||
       (i == SWITCH_LOAD && was_pressed_[SWITCH_FREEZE]);
-  if (combo) {
+  if (combo && !combo_) {
     consumed_[SWITCH_FREEZE] = consumed_[SWITCH_LOAD] = true;
-    request_ = UI_REQUEST_SAVE_STATE;
+    combo_ = true;
+    combo_fired_ = false;
+    combo_at_ = now;
+  }
+}
+
+bool Ui::Browsed() const {
+  return state_->freeze_held && controls_->browse_travel() > kShiftTravel;
+}
+
+int Ui::TargetSlot() const {
+  return Browsed() ? controls_->browse_slot() : (state_->preset & 7);
+}
+
+void Ui::Request(UiRequest r, int slot) {
+  request_ = r;
+  request_slot_ = slot & 7;
+}
+
+void Ui::UpdateCombo(uint32_t now, const bool* pressed) {
+  if (!combo_) return;
+  bool both = pressed[SWITCH_FREEZE] && pressed[SWITCH_LOAD];
+  if (!combo_fired_) {
+    if (both && now - combo_at_ >= kRestoreHold) {
+      combo_fired_ = true;
+      int slot = TargetSlot();
+      Request(UI_REQUEST_RESTORE_PRESET, slot);
+      feedback_ = FEEDBACK_PRESET;
+      feedback_slot_ = slot;
+      feedback_at_ = now;
+    } else if (!both) {
+      // Either button let go first: save.
+      combo_fired_ = true;
+      Request(UI_REQUEST_SAVE_PRESET, TargetSlot());
+      feedback_ = FEEDBACK_SAVE;
+      feedback_at_ = now;
+    }
+  }
+  if (!pressed[SWITCH_FREEZE] && !pressed[SWITCH_LOAD]) {
+    combo_ = false;
+  }
+}
+
+void Ui::OnFreezeRelease(uint32_t now) {
+  bool browsed = Browsed();
+  int slot = controls_->browse_slot();
+  if (combo_ && !combo_fired_) {
+    // The combo saves first (UpdateCombo, with FREEZE still counted).
+    combo_fired_ = true;
+    Request(UI_REQUEST_SAVE_PRESET, browsed ? slot : (state_->preset & 7));
     feedback_ = FEEDBACK_SAVE;
     feedback_at_ = now;
+  }
+  state_->freeze_held = false;
+  if (mode_ != UI_MODE_NORMAL || consumed_[SWITCH_FREEZE]) return;
+  if (browsed) {
+    if (slot != (state_->preset & 7)) {
+      Request(UI_REQUEST_LOAD_PRESET, slot);
+      feedback_ = FEEDBACK_PRESET;
+      feedback_slot_ = slot;
+      feedback_at_ = now;
+    }
+    // Back on the preset it started from: nothing (a cancel).
+  } else if (now - press_time_[SWITCH_FREEZE] >= kFreezeHold) {
+    state_->reverse = !state_->reverse;
+    feedback_ = FEEDBACK_TOGGLE;
+    feedback_on_ = state_->reverse;
+    feedback_at_ = now;
+  } else {
+    state_->hold = !state_->hold;
   }
 }
 
@@ -96,12 +177,6 @@ void Ui::OnLongPress(int i, uint32_t now) {
       state_->octave_lock = !state_->octave_lock;
       feedback_ = FEEDBACK_TOGGLE;
       feedback_on_ = state_->octave_lock;
-      feedback_at_ = now;
-      break;
-    case SWITCH_FREEZE:
-      state_->reverse = !state_->reverse;
-      feedback_ = FEEDBACK_TOGGLE;
-      feedback_on_ = state_->reverse;
       feedback_at_ = now;
       break;
     default:
@@ -131,9 +206,6 @@ void Ui::OnTap(int i, uint32_t now) {
           } else {
             state_->lane_index = (state_->lane_index + 1) % kNumLanes;
           }
-          break;
-        case SWITCH_FREEZE:
-          state_->hold = !state_->hold;
           break;
       }
       break;
@@ -253,6 +325,36 @@ void Ui::Paint(uint32_t now, const uint32_t* note_at, float cpu_load,
   if (feedback_ == FEEDBACK_TOGGLE && now - feedback_at_ < 800) {
     bool on = ((now - feedback_at_) / 200) % 2 == 0;
     for (int i = 0; i < 4; ++i) SetColor(frame, i, feedback_on_ ? 0 : 2, on ? 255 : 0);
+    return;
+  }
+  if (combo_ && !combo_fired_) {
+    // FREEZE + LOAD held: the slot it will save into, then (after 1 s) a
+    // red fill towards the factory restore at 3 s.
+    uint32_t t = now - combo_at_;
+    if (t < kRestoreFillStart) {
+      int slot = TargetSlot();
+      SetColor(frame, slot & 3, (slot >> 2) & 1, normal);
+    } else {
+      float x = static_cast<float>(t - kRestoreFillStart) /
+          static_cast<float>(kRestoreHold - kRestoreFillStart) * 4.0f;
+      for (int i = 0; i < 4; ++i) {
+        float level = x - static_cast<float>(i);
+        CONSTRAIN(level, 0.0f, 1.0f);
+        SetColor(frame, i, 2, static_cast<uint8_t>(level * 255.0f));
+      }
+    }
+    return;
+  }
+  if (feedback_ == FEEDBACK_PRESET && now - feedback_at_ < kPresetShowTime) {
+    SetColor(frame, feedback_slot_ & 3, (feedback_slot_ >> 2) & 1, 255);
+    return;
+  }
+  if (state_->freeze_held && !combo_ &&
+      (Browsed() || now - press_time_[SWITCH_FREEZE] >= kSlotShowDelay)) {
+    // FREEZE held: the preset (green 1-4, orange 5-8), the browsed one as
+    // POSITION turns.
+    int slot = Browsed() ? controls_->browse_slot() : (state_->preset & 7);
+    SetColor(frame, slot & 3, (slot >> 2) & 1, normal);
     return;
   }
   if (PaintStep(now, frame)) return;

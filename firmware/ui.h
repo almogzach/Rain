@@ -8,8 +8,13 @@
 //                       -> generator ...
 //  MODE hold 1.5 s      PITCH in octaves on/off
 //  FREEZE tap           hold the loop (locked whatever LOCK says) on/off
-//  FREEZE hold 1 s      reverse delay on/off
-//  FREEZE + LOAD        save everything
+//  FREEZE hold 1 s      reverse delay on/off (on release)
+//  FREEZE held + POSITION  browse the 8 presets (lights: green 1-4,
+//                       orange 5-8); let go of FREEZE: load it (back on the
+//                       preset you were on: nothing happens)
+//  FREEZE + LOAD        save into the preset (the browsed one, or the
+//                       current one), on release; held 3 s (red fill): that
+//                       slot back to its factory preset
 //  power-on + LOAD      V/OCT calibration (C1, then C3)
 //  power-on + MODE      CPU load meter
 //
@@ -58,14 +63,17 @@ enum BootStatus {
 
 enum UiRequest {
   UI_REQUEST_NONE,
-  UI_REQUEST_SAVE_STATE,
+  UI_REQUEST_SAVE_PRESET,      // request_slot(): save the sound there
+  UI_REQUEST_LOAD_PRESET,      // request_slot(): load it
+  UI_REQUEST_RESTORE_PRESET,   // request_slot(): back to factory, load it
   UI_REQUEST_SAVE_CALIBRATION
 };
 
 enum Feedback {
   FEEDBACK_NONE,
   FEEDBACK_TOGGLE,
-  FEEDBACK_SAVE
+  FEEDBACK_SAVE,
+  FEEDBACK_PRESET              // the slot just loaded, for a moment
 };
 
 struct LedFrame {
@@ -81,6 +89,10 @@ const uint32_t kSplashTime = 1100;
 const uint32_t kImageErrorTime = 3000;
 const uint32_t kNoteFlashTime = 70;
 const float kShiftTravel = 0.02f;
+const uint32_t kSlotShowDelay = 250;   // FREEZE held: the preset shows
+const uint32_t kPresetShowTime = 800;  // after a load
+const uint32_t kRestoreFillStart = 1000;
+const uint32_t kRestoreHold = 3000;    // FREEZE + LOAD: factory preset
 
 class Ui {
  public:
@@ -100,6 +112,7 @@ class Ui {
     request_ = UI_REQUEST_NONE;
     return r;
   }
+  inline int request_slot() const { return request_slot_; }
   inline UiMode mode() const { return mode_; }
   inline void Panic(uint32_t now) {
     mode_ = UI_MODE_PANIC;
@@ -110,6 +123,11 @@ class Ui {
   void OnPress(int i, uint32_t now);
   void OnLongPress(int i, uint32_t now);
   void OnTap(int i, uint32_t now);
+  void OnFreezeRelease(uint32_t now);
+  void UpdateCombo(uint32_t now, const bool* pressed);
+  bool Browsed() const;
+  int TargetSlot() const;
+  void Request(UiRequest r, int slot);
   bool PaintStep(uint32_t now, LedFrame* frame) const;
 
   State* state_;
@@ -120,6 +138,12 @@ class Ui {
   uint32_t boot_time_;
   BootStatus boot_;
   UiRequest request_;
+  int request_slot_;
+
+  // FREEZE + LOAD: save (on release) or factory restore (held 3 s).
+  bool combo_;
+  bool combo_fired_;
+  uint32_t combo_at_;
 
   bool was_pressed_[SWITCH_LAST];
   bool consumed_[SWITCH_LAST];
@@ -130,6 +154,7 @@ class Ui {
   Feedback feedback_;
   bool feedback_on_;
   uint32_t feedback_at_;
+  int feedback_slot_;
 
   DISALLOW_COPY_AND_ASSIGN(Ui);
 };

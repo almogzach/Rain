@@ -18,6 +18,7 @@
 #include "rain/controls.h"
 #include "rain/dsp/rain_processor.h"
 #include "rain/generator.h"
+#include "rain/presets.h"
 #include "rain/settings.h"
 #include "rain/ui.h"
 
@@ -169,7 +170,7 @@ void Init() {
   }
   processor.Init(delay_buffer, kDelayBufferSize, reverb_buffer,
                  predelay_buffer, chorus_buffer, lane_buffers);
-  generator.Init();
+  generator.Init(rain::PresetSeed(settings.mutable_state()->preset));
   adc.Init();
   gate_input.Init();
   controls.Init(settings.mutable_calibration(), settings.mutable_state(),
@@ -186,19 +187,47 @@ void Init() {
   sys.StartTimers();
 }
 
+// A preset change: fade out (80 ms), load the sound, empty the lanes and
+// the effects, draw the preset's loops, then play.
+static void ChangePreset(rain::UiRequest request, int slot) {
+  processor.set_mute_time(0.08f);
+  processor.set_mute(true);
+  system_clock.Delay(90);
+  if (request == rain::UI_REQUEST_RESTORE_PRESET) {
+    settings.RestorePreset(slot);   // writes the slots to flash
+  } else {
+    settings.LoadPreset(slot);
+  }
+  controls.ReanchorKnobs();
+  generator.RequestReseed(rain::PresetSeed(slot));
+  processor.RequestReset();
+  while (processor.reset_pending()) { }
+  processor.set_mute_time(0.004f);
+  processor.set_mute(false);
+}
+
 int main(void) {
   Init();
   while (1) {
     rain::UiRequest request = ui.TakeRequest();
-    if (request != rain::UI_REQUEST_NONE) {
-      processor.set_mute(true);
-      system_clock.Delay(10);
-      if (request == rain::UI_REQUEST_SAVE_CALIBRATION) {
-        settings.SaveCalibration();
-      } else {
-        settings.SaveState();
-      }
-      processor.set_mute(false);
+    int slot = ui.request_slot();
+    switch (request) {
+      case rain::UI_REQUEST_NONE:
+        break;
+      case rain::UI_REQUEST_LOAD_PRESET:
+      case rain::UI_REQUEST_RESTORE_PRESET:
+        ChangePreset(request, slot);
+        break;
+      default:
+        processor.set_mute(true);
+        system_clock.Delay(10);
+        if (request == rain::UI_REQUEST_SAVE_CALIBRATION) {
+          settings.SaveCalibration();
+        } else {
+          settings.SavePreset(slot);
+        }
+        processor.set_mute(false);
+        break;
     }
   }
 }

@@ -70,6 +70,15 @@ class Controls {
   inline uint32_t last_stepped_at() const { return last_stepped_at_; }
   int StepIndex(int param) const;
 
+  // Preset browsing: while FREEZE is held, POSITION moves through the
+  // slots (relative, from the current preset) instead of its parameter.
+  inline int browse_slot() const { return browse_slot_; }
+  inline float browse_travel() const { return browse_travel_; }
+
+  // The values under the knobs changed (a preset was loaded): every knob
+  // takes over relatively again, from the new values (no jumps).
+  inline void ReanchorKnobs() { layer_key_ = -1; }
+
   void CalibrateC1();
   bool CalibrateC3();
 
@@ -106,6 +115,11 @@ class Controls {
   float knob_travel_;
   int last_stepped_param_;
   uint32_t last_stepped_at_;
+
+  bool browse_active_;
+  float browse_value_;
+  int browse_slot_;
+  float browse_travel_;
 
   // Stepped indices (with hysteresis): 3 per lane, then the globals.
   enum {
