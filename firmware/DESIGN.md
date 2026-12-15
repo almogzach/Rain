@@ -148,7 +148,7 @@ Eight slots. A slot plays its factory preset until you save into it.
 | 7 | Chamber | Harmonic minor, 5 notes | 92 | 16 steps, mostly repeats | DX7 CELLO 1 C2 ÷2 · VIOLAS C3 ×1 · VIOLINS 2 C4 ×1 · FR HORNS C3 ÷4 | No delay, no chorus; a 3 s hall plate; legato |
 | 8 | Lo-fi Sunday | Mixolydian, 5 notes | 82 | 8 steps, mostly repeats | DX7 WINTRHODES C4 ×1 · Organ, rotary slow C3 ÷4 · DX7 ELEC BASS C2 ×1 · Choir "oo" C3 ÷8 | Wobbly dotted echo; chorus on piano and choir; small room; tape 0.6; DJ low-pass; jitter 0.55 |
 
-All in C at PITCH noon. Their volumes are set so that each measures −29.6 LUFS like preset 1 (`test/render.cc --presets`, gated K-weighted loudness); lanes within a preset are balanced to a few dB of each other. Seeds were chosen with `test/seed_search.cc` so every lane plays about as often as its density asks (a locked loop with an unlucky seed can leave a lane silent), and by ear for the locked bass lines (Berlin: C B♭ E♭ G C; Lo-fi: C B♭ D C). CPU: 73–81% with every lane busy (`cpu_estimate.py --presets`).
+All in C at PITCH noon. Their volumes are set so that each measures −29.6 LUFS like preset 1 (`test/render.cc --presets`, gated K-weighted loudness); lanes within a preset are balanced to a few dB of each other. Seeds were chosen with `test/seed_search.cc` so every lane plays about as often as its density asks (a locked loop with an unlucky seed can leave a lane silent), and from their opening notes for the locked bass lines (Berlin: C B♭ E♭ G C; Lo-fi: C B♭ D C). CPU: 73–81% with every lane busy (`cpu_estimate.py --presets`).
 
 ## Factory sound (preset 1)
 
@@ -161,7 +161,7 @@ C dorian at PITCH noon, 73 BPM internal tempo, LOCK at 10 o'clock (loops come an
 | 3 | Strings, slow attack | C2 | ÷4 | a slow bass line |
 | 4 | Choir, 1.5 s attack | C3 | ÷8 | very sparse |
 
-Effects: a dotted delay (1.5 ticks), a long plate at 42%, and a little chorus.
+Effects: a dotted delay (1.5 ticks) on the keys, a long plate on everything (return 0.56), and a little chorus.
 
 ## Under the hood
 
