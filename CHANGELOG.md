@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.1 beta 5
+
+- **Fixed: saving and loading presets did nothing on the module** (betas 1–4). The main loop read the panel's requests once and never again, so FREEZE + LOAD, preset loads and the V/OCT calibration save were ignored. `test/main_loop_check.py` now checks every build for this.
+- **Fixed: a 1 ms blip after power-on and after a preset change:** the delay and chorus started dry for their first block, so the audio input (if sent to them) passed through their returns, on into the reverb.
+- New test: every source (lanes 1–4, input) into every effect alone, nothing leaking into effects it is not sent to, LOAD + knob on each page moving its own send, sends kept by saves and presets.
+
 ## v0.1 beta 4
 
 - **Eight presets.** Hold FREEZE and turn POSITION to browse them (the light: green 1–4, orange 5–8); let go of FREEZE to load. Turning back to where you started cancels.

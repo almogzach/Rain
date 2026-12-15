@@ -6,7 +6,7 @@ It is a sibling of [Overcast](https://github.com/almogzach/overcast) and reuses 
 
 ## Flashing
 
-Same as Overcast: hold FREEZE while powering on, then play `Rain v0.1-beta4 firmware.wav` into IN L.
+Same as Overcast: hold FREEZE while powering on, then play `Rain v0.1-beta5 firmware.wav` into IN L.
 
 - Calibration (sector 1) is shared with stock Clouds and Overcast.
 - Overcast's saved sounds are not loaded. Rain starts with its eight factory presets, and its first save (FREEZE + LOAD) erases Overcast's save sector.
@@ -176,7 +176,8 @@ Effects: a dotted delay (1.5 ticks) on the keys, a long plate on everything (ret
 
 Build: `./build.sh` at the repository root. Tests, from `eurorack/` (after a build, which links `rain` and `poly4` there):
 
-- `bash rain/test/build_host.sh rain_test` (246 checks);
+- `bash rain/test/build_host.sh rain_test` (340 checks);
+- `python3 rain/test/main_loop_check.py build/rain/rain.elf` after every build: the main loop must re-read the panel's requests (`ui.h`'s `request_` is volatile; without it, betas 1–4 never saved or loaded);
 - `bash rain/test/build_host.sh render`, then `build/rain_test/render out.wav --demo` (audition), `--preset N` (one preset) or `--presets` (all eight, `seconds` each);
 - `bash rain/test/build_host.sh seed_search`, then `build/rain_test/seed_search N` (a preset's loop seed);
 - `bash rain/test/build_bench.sh && python3 rain/test/cpu_estimate.py $PWD/build/rain_bench/bench.elf [--presets|--all]`.

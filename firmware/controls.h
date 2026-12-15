@@ -77,7 +77,8 @@ class Controls {
 
   // The values under the knobs changed (a preset was loaded): every knob
   // takes over relatively again, from the new values (no jumps).
-  inline void ReanchorKnobs() { layer_key_ = -1; }
+  // Safe from the main loop: applied at the next block.
+  inline void ReanchorKnobs() { reanchor_ = true; }
 
   void CalibrateC1();
   bool CalibrateC3();
@@ -108,6 +109,7 @@ class Controls {
   int root_at_noon_;
 
   int layer_key_;
+  volatile bool reanchor_;
   int layer_;
   float previous_knob_[kNumKnobs];
   bool caught_[kNumKnobs];

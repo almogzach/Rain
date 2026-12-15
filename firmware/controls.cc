@@ -51,6 +51,7 @@ void Controls::Init(CalibrationData* calibration, State* state,
   CONSTRAIN(root_at_noon_, 0, 60);
   root_ = static_cast<float>(root_at_noon_);
   layer_key_ = -1;
+  reanchor_ = false;
   layer_ = LAYER_LANE;
   for (int k = 0; k < kNumKnobs; ++k) {
     previous_knob_[k] = -1.0f;
@@ -154,6 +155,10 @@ void Controls::ProcessKnobs() {
         layer = LAYER_FX_1 + (state_->fx_page & 3);
       }
       break;
+  }
+  if (reanchor_) {
+    reanchor_ = false;
+    layer_key_ = -1;
   }
   if (state_->freeze_held && !browse_active_) {
     browse_active_ = true;

@@ -28,6 +28,7 @@ for link in rain poly4; do
 done
 
 make -f rain/makefile wav
+python3 rain/test/main_loop_check.py build/rain/rain.elf
 mkdir -p "$ROOT/build"
 cp build/rain/rain_final.bin "$ROOT/build/rain-v$VERSION.bin"
 cp build/rain/rain.wav "$ROOT/build/Rain v$VERSION firmware.wav"

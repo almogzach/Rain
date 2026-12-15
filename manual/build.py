@@ -8,7 +8,7 @@ import json, os, random, re, datetime
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'project')
 os.makedirs(OUT, exist_ok=True)
 
-VER = 'v0.1 beta 4'
+VER = 'v0.1 beta 5'
 NPAGES = 11
 GREEN, ORANGE, RED = '#2F9E61', '#D9822B', '#D64545'
 TINT = {GREEN: '#DDEFE4', ORANGE: '#F6E3CF', RED: '#F7DEDB'}
@@ -704,7 +704,7 @@ def fstep(n, text, spec=None, bad=False):
 flash = ('<div style="display: flex; flex-direction: column"><div style="border-bottom: 1px solid #1c1b19; padding-bottom: 4px" class="h2">Flashing the WAV</div>%s</div>' % ''.join([
     fstep(1, 'Unpatch everything. Connect a phone or computer output to <b>IN L</b>. Wired, notifications muted, no EQ.'),
     fstep(2, 'Hold <b>FREEZE</b> while powering on. The FREEZE light blinks slowly: it\'s waiting.'),
-    fstep(3, 'Play <b>Rain v0.1-beta4 firmware.wav</b> (about 2 min) at about 75% volume. Aim for <b>2–3 lights</b>, orange at most. Trim with IN GAIN.', [G, G, O, None]),
+    fstep(3, 'Play <b>Rain v0.1-beta5 firmware.wav</b> (about 2 min) at about 75% volume. Aim for <b>2–3 lights</b>, orange at most. Trim with IN GAIN.', [G, G, O, None]),
     fstep(4, 'Let it play to the end. The module restarts by itself: a <b>red fill, then green flashes</b> = Rain is in.', [G, G, G, G]),
     fstep('!', 'Four <b>red</b> blinks = the signal was too weak or noisy. Press FREEZE, adjust the level, play again.', [R, R, R, R], bad=True),
 ]))

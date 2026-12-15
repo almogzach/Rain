@@ -89,9 +89,10 @@ class Processor {
   poly4::Master master_;
   void Reset();
 
-  bool mute_;
+  // Set by the main loop, read by the audio interrupt.
+  volatile bool mute_;
   float mute_gain_;
-  float mute_time_;
+  volatile float mute_time_;
   volatile bool reset_;
   uint8_t* delay_buffer_;
   size_t delay_buffer_size_;

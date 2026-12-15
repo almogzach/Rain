@@ -67,9 +67,22 @@ void Processor::Reset() {
   delay_return_ = 0.0f;
   chorus_return_ = 0.0f;
   reverb_return_ = 0.0f;
-  echo_to_chorus_ = 1.0f;
-  echo_to_reverb_ = 1.0f;
-  chorus_to_reverb_ = 1.0f;
+  // No routing for echoes and chorus until something has been sent.
+  echo_to_chorus_ = 0.0f;
+  echo_to_reverb_ = 0.0f;
+  chorus_to_reverb_ = 0.0f;
+  // Overcast's delay and chorus start fully dry and ramp to their mix over
+  // their first block: here they always run fully wet, so settle them on
+  // one silent block, or the first block after a reset (power-on, a preset
+  // change) lets its send bus through dry, into the returns.
+  for (size_t n = 0; n < kBlockSize; ++n) {
+    delay_bus_[n].l = delay_bus_[n].r = 0.0f;
+    chorus_bus_[n].l = chorus_bus_[n].r = 0.0f;
+  }
+  DelayParams settle_delay = { 8000.0f, 0.0f, 0.0f, 1.0f, 0.5f, false, false };
+  delay_.Process(settle_delay, delay_bus_, kBlockSize);
+  ChorusParams settle_chorus = { 0.0f, 0.0f, 0.5f, 0, 1.0f };
+  chorus_.Process(settle_chorus, chorus_bus_, kBlockSize);
   for (int i = 0; i <= kNumLanes; ++i) {
     delay_energy_[i] = chorus_energy_[i] = 0.0f;
   }

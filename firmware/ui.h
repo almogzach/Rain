@@ -137,8 +137,11 @@ class Ui {
   uint32_t mode_until_;
   uint32_t boot_time_;
   BootStatus boot_;
-  UiRequest request_;
-  int request_slot_;
+  // Written by the 1 kHz SysTick, read by the main loop: volatile, or the
+  // compiler reads them once and the main loop never sees a request (beta
+  // 1-4: saves and preset loads never happened on the module).
+  volatile UiRequest request_;
+  volatile int request_slot_;
 
   // FREEZE + LOAD: save (on release) or factory restore (held 3 s).
   bool combo_;

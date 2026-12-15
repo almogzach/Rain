@@ -2,9 +2,12 @@
 // CPU governor, presets.
 
 #include <cmath>
+#include <cstdlib>
 #include <cstdio>
 #include <cstring>
 #include <vector>
+
+#include "stmlib/utils/random.h"
 
 #include "rain/controls.h"
 #include "rain/dsp/rain_processor.h"
@@ -1056,6 +1059,253 @@ static void TestPresetChange() {
   CHECK(same && count > 20, "a preset's loops come back the same (%d notes)", count);
 }
 
+// Beta 5: the sends, second check. Every source (lanes 1-4 and the audio
+// input) into every effect, alone; nothing leaks into an effect it is not
+// sent to; LOAD + knob on each page moves its own send; sends survive saves
+// and preset loads.
+static const int kMatrixBlocks = 1600;
+static float matrix_a[kMatrixBlocks * kBlockSize * 2];
+static float matrix_b[kMatrixBlocks * kBlockSize * 2];
+
+// source 0-3: a note on that lane, 4: a tone burst at IN. sends[effect]:
+// 0 delay, 1 chorus, 2 reverb. returns[effect]: each page's BLEND.
+static void RenderMatrix(int source, const float sends[3], const float returns[3],
+                         float* out_buffer) {
+  static Processor processor;
+  // The engines (strings, choir) and the tape delay's drift draw from
+  // stmlib's shared random generator: the same seed for every render, so two
+  // renders differ only where the routing does.
+  stmlib::Random::Seed(0x5eed1234u);
+  processor.Init(delay_buffer, kDelayBytes, reverb_buffer, predelay_buffer,
+                 chorus_buffer, lane_buffers);
+  State s;
+  DefaultState(&s);
+  for (int l = 0; l < kNumLanes; ++l) {
+    s.lane[l][LANE_ATTACK] = AttackValue(0.002f);
+    s.lane[l][LANE_RELEASE] = ReleaseValue(0.08f);
+  }
+  s.global[G_DELAY_FEEDBACK] = 0.3f;
+  s.global[G_DELAY_WOW] = 0.0f;
+  s.global[G_REVERB_DECAY] = 0.7f;
+  for (int i = 0; i <= kNumLanes; ++i) {
+    s.global[G_DELAY_SEND_1 + i] = 0.0f;
+    s.global[G_CHORUS_SEND_1 + i] = 0.0f;
+    s.global[G_REVERB_SEND_1 + i] = 0.0f;
+  }
+  s.global[G_DELAY_SEND_1 + source] = sends[0];
+  s.global[G_CHORUS_SEND_1 + source] = sends[1];
+  s.global[G_REVERB_SEND_1 + source] = sends[2];
+  s.global[G_DELAY_MIX] = returns[0];
+  s.global[G_CHORUS_MIX] = returns[1];
+  s.global[G_REVERB_MIX] = returns[2];
+  CalibrationData cal;
+  cal.pitch_offset = 66.67f;
+  cal.pitch_scale = -84.26f;
+  for (int i = 0; i < clouds::ADC_CHANNEL_LAST; ++i) cal.offset[i] = 0.505f;
+  Controls controls;
+  controls.Init(&cal, &s);
+  controls.SetDelayTime(250.0f, processor.max_delay());
+  ShortFrame in[kBlockSize], out[kBlockSize];
+  if (source < kNumLanes) {
+    NoteEvent e = { true, 60.0f, 1.0f, 0.0f, 60 };
+    processor.NoteOn(source, e);
+  }
+  float phase = 0.0f;
+  for (int b = 0; b < kMatrixBlocks; ++b) {
+    for (size_t n = 0; n < kBlockSize; ++n) {
+      float x = 0.0f;
+      if (source == kNumLanes && b < 60) {
+        phase += 440.0f / 32000.0f;
+        if (phase >= 1.0f) phase -= 1.0f;
+        x = sinf(6.2831853f * phase) * 8000.0f;
+      }
+      in[n].l = in[n].r = static_cast<short>(x);
+    }
+    processor.Process(controls.processor_params(), in, out, kBlockSize, 0.45f);
+    for (size_t n = 0; n < kBlockSize; ++n) {
+      size_t k = (b * kBlockSize + n) * 2;
+      out_buffer[k] = out[n].l;
+      out_buffer[k + 1] = out[n].r;
+    }
+  }
+}
+
+static float MatrixDiff(const float* a, const float* b, int from_block, int to_block,
+                        float* max_abs) {
+  float sum = 0.0f;
+  float m = 0.0f;
+  for (int i = from_block * kBlockSize * 2; i < to_block * static_cast<int>(kBlockSize) * 2; ++i) {
+    float d = fabsf(a[i] - b[i]);
+    sum += d;
+    if (d > m) m = d;
+  }
+  if (max_abs) *max_abs = m;
+  return sum;
+}
+
+static float MatrixEnergy(const float* a, int from_block, int to_block) {
+  float sum = 0.0f;
+  for (int i = from_block * kBlockSize * 2; i < to_block * static_cast<int>(kBlockSize) * 2; ++i) {
+    sum += fabsf(a[i]);
+  }
+  return sum;
+}
+
+static void TestSendMatrix() {
+  const char* kEffect[3] = { "delay", "chorus", "reverb" };
+  const char* kSource[5] = { "lane 1", "lane 2", "lane 3", "lane 4", "input" };
+  const float all_returns[3] = { 0.6f, 0.6f, 0.7f };
+  for (int src = 0; src <= kNumLanes; ++src) {
+    const float none[3] = { 0.0f, 0.0f, 0.0f };
+    RenderMatrix(src, none, all_returns, matrix_b);
+    float dry = MatrixEnergy(matrix_b, 0, 60);
+    float dry_tail = MatrixEnergy(matrix_b, 400, kMatrixBlocks);
+    CHECK(dry > 1000.0f && dry_tail < 1.0f, "%s dry: plays, no tail (%.0f, %.1f)",
+          kSource[src], dry, dry_tail);
+    for (int fx = 0; fx < 3; ++fx) {
+      float sends[3] = { 0.0f, 0.0f, 0.0f };
+      sends[fx] = 1.0f;
+      RenderMatrix(src, sends, all_returns, matrix_a);
+      float m;
+      float wet = MatrixDiff(matrix_a, matrix_b, 0, kMatrixBlocks, &m);
+      CHECK(wet > 0.05f * dry, "%s -> %s: wet sound (%.0f vs dry %.0f)",
+            kSource[src], kEffect[fx], wet, dry);
+      // The dry sound is the same whatever the sends (the first 8 ms, before
+      // any effect returns: chorus excepted, it returns at once).
+      if (fx != 1) {
+        float d0 = MatrixDiff(matrix_a, matrix_b, 0, 8, NULL);
+        CHECK(d0 < 1e-3f * dry, "%s -> %s: the dry sound unchanged (%.3f)",
+              kSource[src], kEffect[fx], d0);
+      }
+      // Nothing reaches the other two effects: their returns on or off, the
+      // output is the same.
+      float other_off[3] = { all_returns[0], all_returns[1], all_returns[2] };
+      for (int o = 0; o < 3; ++o) if (o != fx) other_off[o] = 0.0f;
+      RenderMatrix(src, sends, other_off, matrix_b);
+      float leak = MatrixDiff(matrix_a, matrix_b, 0, kMatrixBlocks, &m);
+      CHECK(leak < 1e-4f * dry + 1.0f, "%s -> %s only: nothing in the other effects (%.2f, max %.2f)",
+            kSource[src], kEffect[fx], leak, m);
+      // And with its own return off, nothing of it is heard.
+      float own_off[3] = { all_returns[0], all_returns[1], all_returns[2] };
+      own_off[fx] = 0.0f;
+      RenderMatrix(src, sends, own_off, matrix_b);
+      RenderMatrix(src, none, own_off, matrix_a);
+      float silent = MatrixDiff(matrix_a, matrix_b, 0, kMatrixBlocks, &m);
+      CHECK(silent < 1e-4f * dry + 1.0f, "%s -> %s, its level at 0: silent (%.2f)",
+            kSource[src], kEffect[fx], silent);
+      RenderMatrix(src, none, all_returns, matrix_b);  // the dry reference again
+    }
+    // Echoes go on into the reverb only when the source sends to the reverb.
+    const float d_only[3] = { 1.0f, 0.0f, 0.0f };
+    const float d_rev[3] = { 1.0f, 0.0f, 1.0f };
+    const float r_only[3] = { 0.0f, 0.0f, 1.0f };
+    RenderMatrix(src, d_rev, all_returns, matrix_a);
+    float with_echo_reverb = MatrixEnergy(matrix_a, 700, kMatrixBlocks);
+    RenderMatrix(src, r_only, all_returns, matrix_a);
+    float reverb_alone = MatrixEnergy(matrix_a, 700, kMatrixBlocks);
+    RenderMatrix(src, d_only, all_returns, matrix_a);
+    float echo_alone = MatrixEnergy(matrix_a, 700, kMatrixBlocks);
+    CHECK(with_echo_reverb > 1.05f * (reverb_alone + echo_alone),
+          "%s: delay + reverb, the echoes reverberated (%.0f > %.0f + %.0f)",
+          kSource[src], with_echo_reverb, reverb_alone, echo_alone);
+  }
+
+  // LOAD + knob on each page moves that page's send, and nothing else.
+  for (int page = 0; page < 4; ++page) {
+    for (int k = 0; k < kNumKnobs; ++k) {
+      State s;
+      DefaultState(&s);
+      CalibrationData cal;
+      cal.pitch_offset = 66.67f;
+      cal.pitch_scale = -84.26f;
+      for (int i = 0; i < clouds::ADC_CHANNEL_LAST; ++i) cal.offset[i] = 0.505f;
+      Controls c;
+      c.Init(&cal, &s);
+      RawInputs raw;
+      for (int i = 0; i < clouds::ADC_CHANNEL_LAST; ++i) raw.adc[i] = 0.505f;
+      raw.freeze_gate = raw.trigger_gate = false;
+      for (int kk = 0; kk < kNumKnobs; ++kk) SetKnob(&raw, kk, 0.5f);
+      s.screen = SCREEN_FX;
+      s.fx_page = page;
+      s.load_held = true;
+      for (int b = 0; b < 1200; ++b) c.Process(raw);
+      State before = s;
+      // Towards whichever end is further from the value (some sends start
+      // at 0, some at 1).
+      int target_param = LayerParam(page < 3 ? LAYER_DELAY_SENDS + page : LAYER_FX_4, k) - kGlobalBase;
+      float target = before.global[target_param] < 0.5f ? 1.0f : 0.0f;
+      for (int b = 0; b < 300; ++b) {
+        SetKnob(&raw, k, 0.5f + (target - 0.5f) * b / 299.0f);
+        c.Process(raw);
+      }
+      for (int b = 0; b < 50; ++b) c.Process(raw);
+      int changed = -1, count = 0;
+      for (int g = 0; g < G_LAST; ++g) {
+        if (fabsf(s.global[g] - before.global[g]) > 0.05f) {
+          changed = g;
+          ++count;
+        }
+      }
+      bool lanes_same = memcmp(s.lane, before.lane, sizeof(s.lane)) == 0;
+      if (page < 3) {
+        int expected = (page == 0 ? G_DELAY_SEND_1 : page == 1 ? G_CHORUS_SEND_1 : G_REVERB_SEND_1) + k;
+        CHECK(count == 1 && changed == expected && lanes_same &&
+              fabsf(s.global[expected] - target) < 0.05f,
+              "page %d, LOAD + knob %d: its send %d to %.0f (got %d, %d changed)",
+              page + 1, k + 1, expected, target, changed, count);
+      } else {
+        CHECK(count == 1 && changed == LayerParam(LAYER_FX_4, k) - kGlobalBase,
+              "master page, LOAD + knob %d: the master control, no send", k + 1);
+      }
+    }
+  }
+
+  // Sends survive a save (record and preset slot) and reach the processor
+  // from every factory preset.
+  State s;
+  DefaultState(&s);
+  for (int i = 0; i <= kNumLanes; ++i) {
+    s.global[G_DELAY_SEND_1 + i] = 0.1f * i;
+    s.global[G_CHORUS_SEND_1 + i] = 1.0f - 0.2f * i;
+    s.global[G_REVERB_SEND_1 + i] = (i & 1) ? 1.0f : 0.0f;
+  }
+  PresetSlots slots;
+  State scratch;
+  slots.Init(NULL, &scratch);
+  slots.Save(5, &s);
+  State t;
+  DefaultState(&t);
+  slots.Load(5, &t);
+  bool kept = true;
+  for (int g = G_DELAY_SEND_1; g <= G_REVERB_SEND_INPUT; ++g) {
+    kept = kept && fabsf(t.global[g] - s.global[g]) < 0.003f;
+  }
+  CHECK(kept, "all 15 sends survive a save into a preset and a load");
+  for (int n = 0; n < kNumPresets; ++n) {
+    State p;
+    DefaultState(&p);
+    FactoryPreset(n, &p);
+    CalibrationData cal;
+    cal.pitch_offset = 66.67f;
+    cal.pitch_scale = -84.26f;
+    for (int i = 0; i < clouds::ADC_CHANNEL_LAST; ++i) cal.offset[i] = 0.505f;
+    Controls c;
+    c.Init(&cal, &p);
+    c.BuildParams();
+    const ProcessorParams& pp = c.processor_params();
+    bool same = true;
+    for (int l = 0; l < kNumLanes; ++l) {
+      same = same && pp.delay_send[l] == p.global[G_DELAY_SEND_1 + l] &&
+          pp.chorus_send[l] == p.global[G_CHORUS_SEND_1 + l] &&
+          pp.reverb_send[l] == p.global[G_REVERB_SEND_1 + l];
+    }
+    same = same && pp.delay_send_input == p.global[G_DELAY_SEND_INPUT] &&
+        pp.chorus_send_input == p.global[G_CHORUS_SEND_INPUT] &&
+        pp.reverb_send_input == p.global[G_REVERB_SEND_INPUT];
+    CHECK(same, "preset %d: its sends reach the effects", n + 1);
+  }
+}
+
 int main() {
   TestScales();
   TestGeneratorClock();
@@ -1074,6 +1324,7 @@ int main() {
   TestPresetSlots();
   TestBrowse();
   TestPresetChange();
+  TestSendMatrix();
   printf("%d checks, %d failures\n", checks, failures);
   return failures ? 1 : 0;
 }
