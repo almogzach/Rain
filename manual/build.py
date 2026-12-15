@@ -8,8 +8,8 @@ import json, os, random, re, datetime
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'project')
 os.makedirs(OUT, exist_ok=True)
 
-VER = 'v0.1'
-NPAGES = 8
+VER = 'v0.1 beta 3'
+NPAGES = 10
 GREEN, ORANGE, RED = '#2F9E61', '#D9822B', '#D64545'
 TINT = {GREEN: '#DDEFE4', ORANGE: '#F6E3CF', RED: '#F7DEDB'}
 GROUP = [GREEN, ORANGE, RED]
@@ -199,8 +199,9 @@ rain_svg = ('<svg aria-hidden="true" width="794" height="680" viewBox="0 0 794 6
             '<g stroke="#7E98AE" stroke-width="2.2" stroke-linecap="round">%s</g></svg>' % (''.join(clouds), ''.join(streaks)))
 
 toc = ['The panel', 'Lanes', 'The generator', 'Scales', 'Delay and chorus', 'Reverb and master',
-       'Buttons, jacks and lights', 'Flashing and first steps']
-toc_html = ''.join('<div><span style="font-weight: 700; display: inline-block; width: 18px">%d</span>%s</div>' % (i + 1, t)
+       'Every control: lanes, generator', 'Every control: effects', 'Buttons, jacks and lights',
+       'Flashing and first steps']
+toc_html = ''.join('<div><span style="font-weight: 700; display: inline-block; width: 22px">%d</span>%s</div>' % (i + 1, t)
                    for i, t in enumerate(toc))
 cover = ('<div style="position: relative; width: 794px; height: 1123px; box-sizing: border-box; padding: 52px 56px; background: #FBFAF7; color: #1c1b19; font-family: Inter, system-ui, sans-serif; overflow: hidden">\n'
          '  %s\n'
@@ -269,8 +270,8 @@ knobs_note = ('<div style="display: flex; gap: 14px; align-items: flex-start; ba
               '<p style="margin: 0; font-size: 13px; line-height: 19px"><b>Knobs are relative.</b> After a screen, lane or LOAD change, a knob moves the setting from where it is, with no jump, and reaches the end together with the knob.</p></div>')
 
 sig = ('<div style="display: flex; flex-direction: column; gap: 8px"><div class="n">Signal path</div>%s</div>' % flow([
-    ('4 lanes', TINT[ORANGE]), ('Juno filter each', TINT[ORANGE]), ('Delay (per-lane sends)', TINT[GREEN]),
-    ('Chorus', TINT[GREEN]), ('Plate reverb', TINT[GREEN]), ('Master + limiter', TINT[GREEN]), ('Out', '#E9E7E1')]))
+    ('4 lanes', TINT[ORANGE]), ('Juno filter each', TINT[ORANGE]), ('Sends', TINT[GREEN]),
+    ('Delay', TINT[GREEN]), ('Chorus', TINT[GREEN]), ('Plate reverb', TINT[GREEN]), ('Master + limiter', TINT[GREEN]), ('Out', '#E9E7E1')]))
 
 p1 = frame('Rain for Clouds · firmware %s' % VER, 1,
            heading('The panel', 'Rain plays random notes in a scale on four lanes, each with its own sound, from a clock at TRIG. PITCH sets the key; the other five knobs change job with the screen.')
@@ -465,7 +466,7 @@ fb_html = ''.join('<div class="chip"%s>%s<br><b style="font-size: 15px">%s</b></
 fb_block = ('<div style="display: flex; flex-direction: column; gap: 5px"><div class="n">Feedback dial: repeats you hear</div>'
             '<div style="display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 4px">%s</div></div>' % fb_html)
 sends = ('<div class="box" style="font-size: 13px; line-height: 19px; display: flex; gap: 12px; align-items: flex-start"><div style="display: flex; gap: 5px; flex: none; padding-top: 3px">%s</div>'
-         '<div><b>Sends.</b> Hold LOAD here: the lights show each lane\'s send, green (brighter = more) or dim red (out). Factory: piano, vibes, input in.</div></div>'
+         '<div><b>Sends</b> (pages 1–3). Hold LOAD: the lights show each lane\'s send, green (brighter = more) or dim red (out). Delay factory: piano, vibes, input.</div></div>'
          % leds([G, G, (R, 'dim'), (R, 'dim')], 12))
 rev = ('<div class="box" style="font-size: 13px; line-height: 19px"><b>Reverse.</b> Hold FREEZE 1 s (two green blinks on, two red off). '
        '<b>FREEZE jack:</b> holds delay and reverb while high.</div>')
@@ -476,8 +477,8 @@ chorus_box = fx_box([
     knob(46, '#ffffff', 'Pitch', 'Key', 'always', muted=True)], [
     knob(34, KRED, 'Density', 'Tone', 'dark ↔ bright · noon flat'),
     knob(34, KTEAL, 'Texture', 'Mode', '4 steps, below'),
-    knob(34, '#ffffff', 'Blend', 'Dry / wet', 'fully left = chorus off'),
-    '<div></div>'])
+    knob(34, '#ffffff', 'Blend', 'Chorus level', 'how much chorus is added'),
+    '<div class="cell"><div class="ld" style="border-color: %s; margin-top: 6px"><b>LOAD</b>+ knob: send</div><div class="s">as on the delay page</div></div>' % G])
 modes = ('<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px">%s</div>' % ''.join(
     '<div style="background: #ffffff; border: 1px solid #b9d9c5; border-radius: 8px; padding: 6px 10px; font-size: 12px; line-height: 16px"><b style="font-size: 13px">%s</b><br>%s</div>' % m
     for m in [('I', 'Slow and wide: the classic Juno pad sound.'), ('II', 'Faster and deeper. More movement.'),
@@ -487,7 +488,7 @@ p5 = frame('Rain %s · green screens' % VER, 5,
            fx_title(1, 'Delay') + delay_box + dtime_block + fb_block + two(sends, rev, gap=12)
            + '<div style="border-top: 1px solid #cfcbc2"></div>'
            + fx_title(2, 'Chorus') + chorus_box + modes
-           + '<div class="s">The chorus works on every lane and on the echoes. Factory: a little (BLEND at 15%).</div>', gap=11)
+           + '<div class="s">Echoes get chorus as much as the lanes that made them. Factory: every lane and the input in, a little chorus (BLEND at 15%).</div>', gap=11)
 pages['Effects1.dc.html'] = ('5 · Delay and chorus', page('Rain manual: delay and chorus', p5))
 
 # ---------------------------------------------------------------- 6 reverb + master
@@ -497,11 +498,11 @@ rev_box = fx_box([
     knob(52, '#ffffff', 'Pitch', 'Key', 'always', muted=True)], [
     knob(34, KRED, 'Density', 'Tone', 'dark ↔ thin · noon natural'),
     knob(34, KTEAL, 'Texture', 'Modulation', 'still → gently moving tail'),
-    knob(34, '#ffffff', 'Blend', 'Dry / wet', 'noon = equal mix'),
-    '<div></div>'])
+    knob(34, '#ffffff', 'Blend', 'Reverb level', 'how loud the reverb returns'),
+    '<div class="cell"><div class="ld" style="border-color: %s; margin-top: 6px"><b>LOAD</b>+ knob: send</div><div class="s">as on the delay page</div></div>' % G])
 tone = ('<div style="display: flex; flex-direction: column; gap: 5px"><div class="n">Tone knob</div>'
         '<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">%s</div>'
-        '<div class="s">A Lexicon-style plate on every lane, the echoes and the input. The FREEZE jack holds its tail while the gate is high. Factory: long (decay 0.7) and 42%% wet.</div></div>' % ''.join(
+        '<div class="s">A Lexicon-style plate on the lanes you send, with their echoes and chorus. The FREEZE jack holds its tail while the gate is high. Factory: every lane and the input in, long (decay 0.7).</div></div>' % ''.join(
             '<div style="background: #ffffff; border: 1px solid #b9d9c5; border-radius: 8px; padding: 6px 10px; font-size: 12px; line-height: 16px"><b>%s</b><br>%s</div>' % t
             for t in [('Left · dark', 'highs rolled off, down to 1.2 kHz'), ('Noon · natural', 'soft top at 8 kHz, full bass'),
                       ('Right · thin and airy', 'open top, bass cut up to 600 Hz')]))
@@ -520,13 +521,109 @@ p6 = frame('Rain %s · green screens' % VER, 6,
            + fx_title(4, 'Master') + master_box + mboxes, gap=13)
 pages['Effects2.dc.html'] = ('6 · Reverb and master', page('Rain manual: reverb and master', p6))
 
+# ---------------------------------------------------------------- 7-8 every control
+def ctl_table(color, title, leds_html, rows):
+    """rows: (knob, function, what it does, is_load)."""
+    head = ('<div style="display: flex; align-items: center; gap: 10px; background: %s; border-radius: 10px; padding: 6px 12px">'
+            '<div style="display: flex; gap: 5px">%s</div><div class="h2" style="font-size: 18px; line-height: 24px">%s</div></div>' % (TINT[color], leds_html, title))
+    out = ['<div style="display: grid; grid-template-columns: 76px 134px minmax(0, 1fr); font-size: 13px; line-height: 18px">']
+    for knob_name, func, desc, is_load in rows:
+        badge = ('<b style="background: #1c1b19; color: #ffffff; border-radius: 3px; padding: 0 4px; font-size: 10px; '
+                 'letter-spacing: .06em; margin-right: 6px">LOAD</b>' if is_load else '')
+        bg = '; background: #F1EFEA' if is_load else ''
+        cell = 'padding: 7px 8px; border-bottom: 1px solid #e2dfd8'
+        out.append('<div class="n" style="%s; display: flex; align-items: center%s">%s</div>' % (cell, bg, knob_name))
+        out.append('<div style="%s; font-weight: 700; display: flex; align-items: center%s">%s%s</div>' % (cell, bg, badge, func))
+        out.append('<div style="%s%s">%s</div>' % (cell, bg, desc))
+    out.append('</div>')
+    return '<div style="display: flex; flex-direction: column; gap: 4px">%s%s</div>' % (head, ''.join(out))
+
+always = ('<div class="box" style="font-size: 13px; line-height: 19px"><b>On every screen:</b> PITCH = the key, root of every lane (C at noon; V/OCT adds to it). '
+          'IN GAIN = input level. <b>Grey rows:</b> hold LOAD and turn the knob.</div>')
+lanes_rows = [
+    ('Position', 'Density', 'How often the lane plays. Fully left, the lane is silent.', False),
+    ('Position', 'Rate', 'Steps per clock tick: one every 16 ticks, up to 6 per tick.', True),
+    ('Size', 'Range', 'How far notes wander from the register: one note to ±2 octaves.', False),
+    ('Size', 'Register', 'The octave the lane plays around: C2 to C6.', True),
+    ('Density', 'Filter', 'The lane\'s low-pass filter: left dark, right fully open.', False),
+    ('Density', 'Attack', 'How slowly each note fades in: 1 ms to 8 s.', True),
+    ('Texture', 'Timbre', 'The sound\'s main colour (page 2). DX7: which of the 32 voices.', False),
+    ('Texture', 'Release', 'How long a note rings on after it lets go: 30 ms to 12 s.', True),
+    ('Blend', 'Character', 'A second colour for the sound (page 2). DX7: brightness.', False),
+    ('Blend', 'Sound', 'Which of the 12 sounds this lane plays.', True),
+]
+gen_rows = [
+    ('Position', 'Scale', 'Which of the 12 scales the notes come from (page 4).', False),
+    ('Position', 'Tempo', 'No clock: 30–180 BPM. With a clock at TRIG: ÷4 to ×4 of it.', True),
+    ('Size', 'Lock', 'Left: always new notes. Noon: the loop repeats. Right: shuffled.', False),
+    ('Size', 'Dynamics', 'How much loudness varies from note to note. Left: all equal.', True),
+    ('Density', 'Steps', 'Thins the scale to its strongest notes. Fully right: the root alone.', False),
+    ('Density', 'Gate', 'How long notes are held: short = plucked, long = smooth (legato).', True),
+    ('Texture', 'Loop length', 'How many steps each lane remembers and repeats: 1 to 16.', False),
+    ('Texture', 'Scatter', 'A random stereo place for each note. Left: lanes keep their place.', True),
+    ('Blend', 'Jitter', 'Notes land a little late at random, for a looser feel. Left: on time.', False),
+    ('Blend', 'Filter env.', 'Each note opens its lane\'s filter, closing as it fades. Left: off.', True),
+]
+p7c = frame('Rain %s · every control' % VER, 7,
+            heading('Every control, in one line', 'What each knob does. Gate decides when a note lets go; Release (on a lane) how it fades after that.')
+            + always
+            + ctl_table(O, 'Orange screens: the lanes (each lane its own)', leds([O, None, None, None], 11), lanes_rows)
+            + ctl_table(R, 'Red screen: the generator (all lanes)', leds([(R, 'dim'), R, (R, 'dim'), (R, 'dim')], 11), gen_rows),
+            gap=12)
+pages['Controls1.dc.html'] = ('7 · Every control: lanes, generator', page('Rain manual: every control, lanes and generator', p7c))
+
+def page_leds(n):
+    spec = [None] * 4
+    spec[n] = G
+    return leds(spec, 11)
+delay_rows = [
+    ('Position', 'Time', 'The space between echoes: ¼ to 6 clock ticks, always in time.', False),
+    ('Size', 'Feedback', 'How many times the echoes repeat: none, up to endless.', False),
+    ('Density', 'Tone', 'Darker or brighter echoes. Noon: unchanged.', False),
+    ('Texture', 'Wow &amp; flutter', 'A tape-style wobble on the echoes. Left: clean.', False),
+    ('Blend', 'Echo level', 'How loud the echoes come back.', False),
+]
+chorus_rows = [
+    ('Position', 'Rate', 'How fast the chorus sweeps.', False),
+    ('Size', 'Depth', 'How strong the sweep is.', False),
+    ('Density', 'Tone', 'Darker or brighter chorus. Noon: unchanged.', False),
+    ('Texture', 'Mode', 'Four kinds of chorus: I, II, I + II, Ensemble (page 5).', False),
+    ('Blend', 'Chorus level', 'How much chorus is added.', False),
+]
+reverb_rows = [
+    ('Position', 'Pre-delay', 'A short gap before the reverb starts (0–120 ms), so notes stay clear.', False),
+    ('Size', 'Decay', 'How long the reverb lasts: 0.8 s to 20 s.', False),
+    ('Density', 'Tone', 'Left dark, noon natural, right thin and airy.', False),
+    ('Texture', 'Modulation', 'A slow movement in the tail. Left: still.', False),
+    ('Blend', 'Reverb level', 'How loud the reverb comes back.', False),
+]
+master_rows = [
+    ('Position', 'Volume', 'The output level. Noon: normal; right: up to +6 dB.', False),
+    ('Size', 'Width', 'Stereo width. Left: mono; noon: as is; right: wider.', False),
+    ('Density', 'DJ filter', 'Left: low-pass; right: high-pass; noon: off.', False),
+    ('Texture', 'Tape', 'Tape warmth and saturation, with hiss further right.', False),
+    ('Blend', 'Global dry / wet', 'How much of all the effects you hear. Left: the dry lanes only.', False),
+]
+sends_note = ('<div class="box" style="font-size: 13px; line-height: 19px"><b>LOAD on pages 1–3 = sends.</b> Hold LOAD and turn POSITION, SIZE, DENSITY or TEXTURE: '
+              'how much of lane 1, 2, 3 or 4 goes into that effect. LOAD + BLEND: the same for the audio input. The master page has no second jobs. '
+              '<b>FREEZE held 1 s</b>: reverse delay. <b>FREEZE jack</b>: holds the delay and reverb.</div>')
+p8c = frame('Rain %s · every control' % VER, 8,
+            heading('Every control: effects', 'Tap MODE until a light is green; tap again for the next page. The green light, 1 to 4, is the page.')
+            + sends_note
+            + ctl_table(G, 'Page 1 · Delay', page_leds(0), delay_rows)
+            + ctl_table(G, 'Page 2 · Chorus', page_leds(1), chorus_rows)
+            + ctl_table(G, 'Page 3 · Reverb', page_leds(2), reverb_rows)
+            + ctl_table(G, 'Page 4 · Master', page_leds(3), master_rows),
+            gap=12)
+pages['Controls2.dc.html'] = ('8 · Every control: effects', page('Rain manual: every control, effects', p8c))
+
 # ---------------------------------------------------------------- 7 reference
 btn = table('118px minmax(0, 1fr) minmax(0, 1fr)', ['Button', 'Tap', 'Hold'], [
-    ['LOAD<div style="font-weight: 400; color: #5d5a55; font-size: 12px">pencil button</div>', 'Lanes; tap again for the next lane', '+ turn a knob: its second job (and the delay sends on delay page 1)'],
+    ['LOAD<div style="font-weight: 400; color: #5d5a55; font-size: 12px">pencil button</div>', 'Lanes; tap again for the next lane', '+ turn a knob: its second job (the sends on effect pages 1–3)'],
     ['MODE<div style="font-weight: 400; color: #5d5a55; font-size: 12px">left button</div>', 'Lanes → generator → effects 1, 2, 3, 4 → generator', '1.5 s: octave lock (PITCH steps in octaves)'],
     ['FREEZE', 'Hold the loops on / off', '1 s: reverse delay on / off'],
     ['FREEZE + LOAD', 'Save everything: lanes, generator, effects', ''],
-    ['At power-on', 'Hold LOAD: V/OCT calibration (page 8)', 'Hold MODE: CPU meter'],
+    ['At power-on', 'Hold LOAD: V/OCT calibration (page 10)', 'Hold MODE: CPU meter'],
 ])
 jacks = table('86px minmax(0, 1fr) 86px minmax(0, 1fr)', ['Jack', 'Does', 'Jack', 'Does'], [
     ['TRIG', 'Clock in: each pulse is a tick', 'V/OCT', 'Moves the key (adds to PITCH)'],
@@ -541,7 +638,7 @@ light_cards = ('<div style="display: grid; grid-template-columns: repeat(2, minm
     lcard(leds([GREEN, O, None, GREEN]), '<b>Lane screen.</b> Orange = your lane; green flashes = notes playing.'),
     lcard(leds([(R, 'dim'), R, (R, 'dim'), R]), '<b>Generator.</b> Dim red, flashing red with each lane\'s notes.'),
     lcard(leds([None, G, None, None]), '<b>Effects.</b> One steady green light = the page (here 2, chorus).'),
-    lcard(leds([G, G, (R, 'dim'), (R, 'dim')]), '<b>Delay sends,</b> while LOAD is held on page 1: green = sent, dim red = out.'),
+    lcard(leds([G, G, (R, 'dim'), (R, 'dim')]), '<b>Sends,</b> while LOAD is held on effect pages 1–3: green = sent, dim red = out.'),
     lcard(leds([None, None, O, None]), '<b>A step,</b> for a moment while a stepped knob turns: light 3 orange = step 7.'),
     lcard(leds([O, O, O, O]), '<b>Saved.</b> Four orange blinks after FREEZE + LOAD.'),
     lcard(leds([G, G, G, G]), '<b>Switched on</b> (octave lock, reverse): two green blinks. <b>Off:</b> two red.'),
@@ -553,13 +650,13 @@ boot = ('<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1
     lcard(leds([O, O, O, O]), '<b>Orange flashes.</b> No V/OCT calibration found: running on defaults.', O),
     lcard(leds([R, R, R, R]), '<b>Red blinking, 3 s.</b> The firmware failed its check: flash the WAV again.', R),
 ]))
-p7 = frame('Rain %s · reference' % VER, 7,
+p7 = frame('Rain %s · reference' % VER, 9,
            heading('Buttons, jacks and lights') + btn
            + '<div class="s">Turning a knob while holding LOAD or MODE cancels that button\'s tap.</div>'
            + '<div class="h2">Jacks</div>' + jacks
            + '<div class="h2">What the lights mean</div>' + light_cards
            + '<div class="h2">At power-on</div>' + boot, gap=11)
-pages['Reference.dc.html'] = ('7 · Buttons, jacks and lights', page('Rain manual: buttons, jacks and lights', p7))
+pages['Reference.dc.html'] = ('9 · Buttons, jacks and lights', page('Rain manual: buttons, jacks and lights', p7))
 
 # ---------------------------------------------------------------- 8 flashing
 def fstep(n, text, spec=None, bad=False):
@@ -571,7 +668,7 @@ def fstep(n, text, spec=None, bad=False):
 flash = ('<div style="display: flex; flex-direction: column"><div style="border-bottom: 1px solid #1c1b19; padding-bottom: 4px" class="h2">Flashing the WAV</div>%s</div>' % ''.join([
     fstep(1, 'Unpatch everything. Connect a phone or computer output to <b>IN L</b>. Wired, notifications muted, no EQ.'),
     fstep(2, 'Hold <b>FREEZE</b> while powering on. The FREEZE light blinks slowly: it\'s waiting.'),
-    fstep(3, 'Play <b>Rain v0.1-beta2 firmware.wav</b> (about 2 min) at about 75% volume. Aim for <b>2–3 lights</b>, orange at most. Trim with IN GAIN.', [G, G, O, None]),
+    fstep(3, 'Play <b>Rain v0.1-beta3 firmware.wav</b> (about 2 min) at about 75% volume. Aim for <b>2–3 lights</b>, orange at most. Trim with IN GAIN.', [G, G, O, None]),
     fstep(4, 'Let it play to the end. The module restarts by itself: a <b>red fill, then green flashes</b> = Rain is in.', [G, G, G, G]),
     fstep('!', 'Four <b>red</b> blinks = the signal was too weak or noisy. Press FREEZE, adjust the level, play again.', [R, R, R, R], bad=True),
 ]))
@@ -590,30 +687,37 @@ cal = card('V/OCT calibration', ''.join('<div><b>%d.</b> %s</div>' % (i + 1, t) 
     'Send <b>1 V</b>, tap LOAD. All four blink orange.', 'Send <b>3 V</b>, tap LOAD. Green = saved; red = nothing changed.'])))
 rings = card('Playing with other modules', ''.join('<div>%s</div>' % t for t in [
     '<b>Rain into Rings:</b> Rain\'s OUT into Rings\' IN. Rain\'s notes make Rings\' strings ring along; tune Rings to Rain\'s key.',
-    '<b>Rings into Rain:</b> into IN L/R, through Rain\'s chorus and reverb. Hold LOAD and turn BLEND on delay page 1 to send it to the delay.',
+    '<b>Rings into Rain:</b> into IN L/R, through Rain\'s chorus and reverb. Hold LOAD and turn BLEND on effect pages 1–3 to set how much goes into each effect.',
     '<b>Same clock</b> into TRIG and your sequencer, and the <b>same transpose CV</b> into V/OCT on both. Clouds has no CV outputs, so Rain can\'t send its notes as CV.']))
 cpu = ('<div style="display: flex; gap: 14px; align-items: center; background: #ffffff; border: 1px solid #d8d4cb; border-radius: 12px; padding: 10px 16px; font-size: 13px; line-height: 19px">'
        '<div style="display: flex; gap: 4px; flex: none">%s</div><div><b>CPU meter.</b> Hold MODE at power-on: the lights fill with the processor load, green under 50%%, orange to 75%%, red above. Tap MODE to leave. '
        'Past 85%% Rain fades out the quietest lane\'s note to stay smooth.</div></div>' % leds([G, G, G, None], 12))
-p8 = frame('Rain %s · getting started' % VER, 8,
+p8 = frame('Rain %s · getting started' % VER, 10,
            heading('Flashing and first steps') + flash + after + two(first, cal) + rings + cpu, gap=12)
-pages['Flashing.dc.html'] = ('8 · Flashing and first steps', page('Rain manual: flashing and first steps', p8))
+pages['Flashing.dc.html'] = ('10 · Flashing and first steps', page('Rain manual: flashing and first steps', p8))
 
 # ---------------------------------------------------------------- canvas.json
 order = ['Cover.dc.html', 'Main.dc.html', 'Lanes.dc.html', 'Generator.dc.html', 'Scales.dc.html',
-         'Effects1.dc.html', 'Effects2.dc.html', 'Reference.dc.html', 'Flashing.dc.html']
+         'Effects1.dc.html', 'Effects2.dc.html', 'Controls1.dc.html', 'Controls2.dc.html',
+         'Reference.dc.html', 'Flashing.dc.html']
 pos = {'Cover.dc.html': (-874, 0), 'Main.dc.html': (0, 0), 'Lanes.dc.html': (874, 0), 'Generator.dc.html': (1748, 0),
        'Scales.dc.html': (2622, 0), 'Effects1.dc.html': (0, 1243), 'Effects2.dc.html': (874, 1243),
-       'Reference.dc.html': (1748, 1243), 'Flashing.dc.html': (2622, 1243)}
-boards = {}
+       'Controls1.dc.html': (1748, 1243), 'Controls2.dc.html': (2622, 1243),
+       'Reference.dc.html': (0, 2486), 'Flashing.dc.html': (874, 2486)}
+index_path = os.path.join(OUT, 'canvas.json')
+if os.path.exists(index_path):
+    canvas = json.load(open(index_path))
+else:
+    canvas = {'v': 3, 'createdOnFiles': {'v': 1, 'at': datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')},
+              'title': 'Rain for Clouds user manual', 'launch': {'view': 'canvas'}, 'pages': [], 'boards': {},
+              'notes': {}, 'designSystems': []}
 for name in order:
     x, y = pos[name]
-    boards[name] = {'x': x, 'y': y, 'w': 794, 'h': 1123, 'title': pages[name][0], 'paper': 'a4'}
-canvas = {'v': 3, 'createdOnFiles': {'v': 1, 'at': datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')},
-          'title': 'Rain for Clouds user manual', 'launch': {'view': 'canvas'}, 'pages': [], 'boards': boards,
-          'order': order, 'notes': {}, 'designSystems': []}
-if not os.path.exists(os.path.join(OUT, 'canvas.json')):
-    json.dump(canvas, open(os.path.join(OUT, 'canvas.json'), 'w'), ensure_ascii=False)
+    entry = canvas['boards'].get(name, {})
+    entry.update({'x': x, 'y': y, 'w': 794, 'h': 1123, 'title': pages[name][0], 'paper': 'a4'})
+    canvas['boards'][name] = entry
+canvas['order'] = order
+json.dump(canvas, open(index_path, 'w'), ensure_ascii=False)
 for name in order:
     open(os.path.join(OUT, name), 'w').write(pages[name][1])
 print('wrote', len(order), 'artboards')
