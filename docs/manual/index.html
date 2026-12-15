@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rain for Clouds: user manual</title>
+<meta name="description" content="The Rain for Clouds user manual, page by page: panel, lanes, generator, scales, presets, effects, every control, buttons and lights, flashing.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121315);--ink:light-dark(#17181a,#ecebe7);--mute:light-dark(#5b5e64,#a2a5ab);--line:light-dark(#e2e3e5,#2c2e33);--plate:#1c1d20;--plate-ink:#eceae4;--plate-mute:#a9acb2;--focus:#3d8bfd}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,"Segoe UI",system-ui,sans-serif}
+a{color:inherit}
+a:focus-visible,.btn:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.band{padding:clamp(28px,5vw,56px) max(5vw,16px)}
+.wrap{max-width:900px;margin:0 auto}
+.top{background:var(--plate);color:var(--plate-ink)}
+h1{margin:0;font-family:"Barlow Semi Condensed",sans-serif;font-weight:700;font-size:clamp(34px,6vw,54px);line-height:1.05}
+.top p{margin:12px 0 0;max-width:620px;color:var(--plate-mute);font-size:18px}
+.tag{display:inline-block;margin-top:16px;padding:6px 12px;border:1px solid #3a3c42;border-radius:999px;font-size:15px}
+.tag b{color:#ef6b6b}
+.btns{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
+.btn{min-height:44px;display:inline-flex;align-items:center;padding:0 18px;border-radius:10px;border:1px solid #3a3c42;text-decoration:none;font-weight:600}
+.btn.main{background:var(--plate-ink);color:var(--plate);border-color:var(--plate-ink)}
+nav h2{margin:0 0 10px;font-family:"Barlow Semi Condensed",sans-serif;font-weight:700;font-size:24px}
+nav ol{margin:0;padding-left:0;list-style:none;columns:2;column-gap:28px}
+nav li{padding:4px 0;break-inside:avoid}
+.pages{display:grid;gap:28px;margin-top:32px}
+figure{margin:0;scroll-margin-top:16px}
+figure img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:6px;background:#f7f6f2}
+figcaption{margin-top:8px;font-size:14px;color:var(--mute)}
+.note{margin:0 0 20px;color:var(--mute);max-width:760px}
+footer{border-top:1px solid var(--line)}
+footer p{margin:0 0 6px;font-size:15px;color:var(--mute)}
+@media (max-width:600px){nav ol{columns:1}}
+</style>
+</head>
+<body>
+<header class="band top">
+ <div class="wrap">
+  <h1>Rain for Clouds: user manual</h1>
+  <p>Every page of the manual, to read here or download as a PDF.</p>
+  <span class="tag">Written for <b>v0.1 beta 5</b></span>
+  <div class="btns">
+   <a class="btn main" href="../Rain-v0.1-beta5-manual.pdf" download="Rain-v0.1-beta5-manual.pdf">Download PDF</a>
+   <a class="btn" href="../">Firmware and demo</a>
+  </div>
+ </div>
+</header>
+<main class="band">
+ <div class="wrap">
+  <p class="note">This manual covers beta 5, with the eight presets and the per-lane effect sends. The firmware on the download page is still beta 2, which has neither.</p>
+  <nav aria-labelledby="toc">
+   <h2 id="toc">Pages</h2>
+   <ol>
+    <li><a href="#cover">Cover</a></li>
+    <li><a href="#panel">1 · The panel</a></li>
+    <li><a href="#lanes">2 · Lanes</a></li>
+    <li><a href="#generator">3 · The generator</a></li>
+    <li><a href="#scales">4 · Scales</a></li>
+    <li><a href="#presets">5 · Presets</a></li>
+    <li><a href="#delay-chorus">6 · Delay and chorus</a></li>
+    <li><a href="#reverb-master">7 · Reverb and master</a></li>
+    <li><a href="#controls-lanes">8 · Every control: lanes, generator</a></li>
+    <li><a href="#controls-effects">9 · Every control: effects</a></li>
+    <li><a href="#reference">10 · Buttons, jacks and lights</a></li>
+    <li><a href="#flashing">11 · Flashing and first steps</a></li>
+   </ol>
+  </nav>
+  <div class="pages">
+  <figure id="cover"><img src="page-00.jpg" width="1588" height="2246" alt="Cover of the Rain manual: a sketch of the Clouds module with red lights, in the rain, and the table of contents."><figcaption>Cover</figcaption></figure>
+  <figure id="panel"><img src="page-01.jpg" width="1588" height="2246" alt="Page 1, the panel: what every knob, button, jack and light does, the three screens and how Rain plays."><figcaption>1 · The panel</figcaption></figure>
+  <figure id="lanes"><img src="page-02.jpg" width="1588" height="2246" alt="Page 2, lanes: density, range, filter, timbre and character, and with LOAD held rate, register, attack, release and the 12 sounds." loading="lazy"><figcaption>2 · Lanes</figcaption></figure>
+  <figure id="generator"><img src="page-03.jpg" width="1588" height="2246" alt="Page 3, the generator: scale, lock, steps, loop length and jitter, and with LOAD held tempo, dynamics, gate, scatter and filter envelope." loading="lazy"><figcaption>3 · The generator</figcaption></figure>
+  <figure id="scales"><img src="page-04.jpg" width="1588" height="2246" alt="Page 4, the 12 scales with their notes from C and the order in which STEPS removes them." loading="lazy"><figcaption>4 · Scales</figcaption></figure>
+  <figure id="presets"><img src="page-05.jpg" width="1588" height="2246" alt="Page 5, presets: how to choose, play, save and restore the eight presets, and a table of the eight factory presets." loading="lazy"><figcaption>5 · Presets</figcaption></figure>
+  <figure id="delay-chorus"><img src="page-06.jpg" width="1588" height="2246" alt="Page 6, the delay and chorus pages, with the per-lane sends." loading="lazy"><figcaption>6 · Delay and chorus</figcaption></figure>
+  <figure id="reverb-master"><img src="page-07.jpg" width="1588" height="2246" alt="Page 7, the reverb and master pages." loading="lazy"><figcaption>7 · Reverb and master</figcaption></figure>
+  <figure id="controls-lanes"><img src="page-08.jpg" width="1588" height="2246" alt="Page 8, every lane and generator control in one line." loading="lazy"><figcaption>8 · Every control: lanes, generator</figcaption></figure>
+  <figure id="controls-effects"><img src="page-09.jpg" width="1588" height="2246" alt="Page 9, every effect control in one line." loading="lazy"><figcaption>9 · Every control: effects</figcaption></figure>
+  <figure id="reference"><img src="page-10.jpg" width="1588" height="2246" alt="Page 10, reference: buttons, jacks and what the lights mean." loading="lazy"><figcaption>10 · Buttons, jacks and lights</figcaption></figure>
+  <figure id="flashing"><img src="page-11.jpg" width="1588" height="2246" alt="Page 11, flashing the firmware, calibration and the first five minutes." loading="lazy"><figcaption>11 · Flashing and first steps</figcaption></figure>
+  </div>
+ </div>
+</main>
+<footer class="band">
+ <div class="wrap">
+  <p>Rain is unofficial firmware for the Mutable Instruments Clouds. It is not made or endorsed by Mutable Instruments.</p>
+  <p><a href="https://github.com/almogzach/Rain">Source on GitHub</a></p>
+ </div>
+</footer>
+</body>
+</html>
