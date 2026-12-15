@@ -6,10 +6,10 @@ It is a sibling of [Overcast](https://github.com/almogzach/overcast) and reuses 
 
 ## Flashing
 
-Same as Overcast: hold FREEZE while powering on, then play `Rain v0.1-beta2 firmware.wav` into IN L.
+Same as Overcast: hold FREEZE while powering on, then play `Rain v0.1-beta4 firmware.wav` into IN L.
 
 - Calibration (sector 1) is shared with stock Clouds and Overcast.
-- Overcast's saved sounds are not loaded. Rain starts from its factory sound, and its first save (FREEZE + LOAD) erases Overcast's save sector.
+- Overcast's saved sounds are not loaded. Rain starts with its eight factory presets, and its first save (FREEZE + LOAD) erases Overcast's save sector.
 - To go back, flash Overcast's WAV.
 - At power-up the lights fill **red**, then flash green. Overcast's fill is green, so you can tell which firmware is running.
 
