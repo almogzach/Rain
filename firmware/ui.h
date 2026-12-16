@@ -16,7 +16,10 @@
 //                       current one), on release; held 3 s (red fill): that
 //                       slot back to its factory preset
 //  power-on + LOAD      V/OCT calibration (C1, then C3)
-//  power-on + MODE      CPU load meter
+//  power-on + MODE      level meter for firmware updates: the lights show
+//                       the audio at IN exactly as the update screen does
+//                       (green, green, orange, red); LOAD: CPU load meter
+//                       instead; MODE: play
 //
 // LEDs: orange screens show the lane (steady orange); each lane's LED
 // flashes green on its notes. The red screen glows dim red, each LED
@@ -113,6 +116,8 @@ class Ui {
     return r;
   }
   inline int request_slot() const { return request_slot_; }
+  // The input level (clouds::Meter, as the bootloader measures it).
+  inline void set_input_peak(int32_t peak) { input_peak_ = peak; }
   inline UiMode mode() const { return mode_; }
   inline void Panic(uint32_t now) {
     mode_ = UI_MODE_PANIC;
@@ -129,6 +134,7 @@ class Ui {
   int TargetSlot() const;
   void Request(UiRequest r, int slot);
   bool PaintStep(uint32_t now, LedFrame* frame) const;
+  static void PaintInputMeter(int32_t peak, LedFrame* frame);
 
   State* state_;
   Controls* controls_;
@@ -142,6 +148,8 @@ class Ui {
   // 1-4: saves and preset loads never happened on the module).
   volatile UiRequest request_;
   volatile int request_slot_;
+  int32_t input_peak_;
+  bool meter_cpu_;           // power-on + MODE: CPU load instead of input
 
   // FREEZE + LOAD: save (on release) or factory restore (held 3 s).
   bool combo_;

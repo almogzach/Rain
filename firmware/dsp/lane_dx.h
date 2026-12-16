@@ -119,6 +119,7 @@ class DxLaneEngine {
       float y = x - x1 + r_coefficient * y1;
       x1 = x;
       y1 = y;
+      { using namespace poly4; POLY4_PROBE(PROBE_DX_CLIP, y); }
       out[n] = KneeClip(y, kDxClipKnee);
     }
     dc_x_ = x1;

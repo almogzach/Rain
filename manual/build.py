@@ -8,7 +8,7 @@ import json, os, random, re, datetime
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'project')
 os.makedirs(OUT, exist_ok=True)
 
-VER = 'v0.1 beta 5'
+VER = 'v0.1 beta 6'
 NPAGES = 11
 GREEN, ORANGE, RED = '#2F9E61', '#D9822B', '#D64545'
 TINT = {GREEN: '#DDEFE4', ORANGE: '#F6E3CF', RED: '#F7DEDB'}
@@ -457,11 +457,11 @@ preset_rows = [
     ['1', 'Rain', 'Dorian · 73', 'Electric piano and vibraphone over a string bass and a far choir', 'Delay on the keys only; phrases come and go'],
     ['2', 'Kyoto', 'In-sen · 66', 'A koto line, a soft FM flute, a temple bell, a low string drone', 'A tape echo that wobbles; a phrase that mostly repeats'],
     ['3', 'Glass Cathedral', 'Lydian · 50', 'An ice pad, glassy FM bells, strings, a distant choir', 'An 18 s reverb; ensemble chorus; long echoes on the bells only'],
-    ['4', 'Berlin', 'Minor · 118', 'A squelchy bass, a fast analog arpeggio, a saw pad, bell accents', 'A locked 6-step loop against the bar; filter envelope; the bass kept dry'],
-    ['5', 'Desert', 'Hijaz · 84', 'Sitar flurries, a reedy FM line, a chest-voice choir, a cello', 'A warbling tape echo; no chorus; warm tape'],
+    ['4', 'Berlin', 'Minor · 118', 'A punchy FM bass, a fast analog arpeggio, a saw pad, bell accents', 'A locked 6-step loop against the bar; filter envelope; the bass kept dry'],
+    ['5', 'Desert', 'Hijaz · 84', 'Sitar flurries, a reedy FM line, a chest-voice choir, a cello', 'A warbling tape echo; no chorus; a dark plate'],
     ['6', 'Reverse Dreams', 'Whole tone · 60', 'A soft electric piano, a glockenspiel (3 against 2), an airy pad', 'The reverse delay; a shuffled loop; a wide, bright plate'],
     ['7', 'Chamber', 'Harmonic minor · 92', 'Cello, violas, violins and French horns, legato', 'No delay, no chorus: the players in a hall'],
-    ['8', 'Lo-fi Sunday', 'Mixolydian · 82', 'A Wurlitzer-style piano, a rotary organ, an electric bass, an "oo" choir', 'Loose timing, a wobbly echo, tape and the DJ low-pass'],
+    ['8', 'Lo-fi Sunday', 'Mixolydian · 82', 'A Wurlitzer-style piano, a rotary organ, an electric bass, an "oo" choir', 'Loose timing, a wobbly echo and the DJ low-pass'],
 ]
 ptable = table('22px 118px 112px minmax(0, 1.2fr) minmax(0, 1fr)', ['#', 'Preset', 'Scale · BPM', 'You hear', 'It shows'],
                [[a, '<b>%s</b>' % b, c, d, e] for a, b, c, d, e in preset_rows], size=12)
@@ -550,7 +550,7 @@ master_box = fx_box([
     knob(34, KTEAL, 'Texture', 'Tape', 'left clean · warmth, saturation, hiss'),
     knob(34, '#ffffff', 'Blend', 'Global dry / wet', 'left dry lanes · right all effects'),
     '<div></div>'])
-mboxes = boxes('<b>Never clips.</b> A limiter at the very end catches peaks, so even full volume and full tape stay clean at the output.',
+mboxes = boxes('<b>No clipping at the output.</b> A limiter at the very end catches peaks. TAPE saturates on purpose: keep it low for a clean sound (the presets leave it off).',
                '<b>One-knob bypass.</b> Turn Global dry / wet fully left to hear the dry lanes. The delay, chorus and reverb keep their own settings.')
 p6 = frame('Rain %s · green screens' % VER, 7,
            fx_title(3, 'Reverb') + rev_box + tone + '<div style="border-top: 1px solid #cfcbc2"></div>'
@@ -659,7 +659,7 @@ btn = table('118px minmax(0, 1fr) minmax(0, 1fr)', ['Button', 'Tap', 'Hold'], [
     ['MODE<div style="font-weight: 400; color: #5d5a55; font-size: 12px">left button</div>', 'Lanes → generator → effects 1, 2, 3, 4 → generator', '1.5 s: octave lock (PITCH steps in octaves)'],
     ['FREEZE', 'Hold the loops on / off', '+ turn POSITION: presets (page 5) · 1 s, let go: reverse delay'],
     ['FREEZE + LOAD', 'Save into the preset on the lights', '3 s: back to the factory preset'],
-    ['At power-on', 'Hold LOAD: V/OCT calibration (page 11)', 'Hold MODE: CPU meter'],
+    ['At power-on', 'Hold LOAD: V/OCT calibration (page 11)', 'Hold MODE: level meter'],
 ])
 jacks = table('86px minmax(0, 1fr) 86px minmax(0, 1fr)', ['Jack', 'Does', 'Jack', 'Does'], [
     ['TRIG', 'Clock in: each pulse is a tick', 'V/OCT', 'Moves the key (adds to PITCH)'],
@@ -702,11 +702,12 @@ def fstep(n, text, spec=None, bad=False):
             '<div style="flex: none; width: 22px; height: 22px; border-radius: 50%%; background: %s; color: #ffffff; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center">%s</div>'
             '<div style="flex: 1">%s</div>%s</div>' % (dot, n, text, right))
 flash = ('<div style="display: flex; flex-direction: column"><div style="border-bottom: 1px solid #1c1b19; padding-bottom: 4px" class="h2">Flashing the WAV</div>%s</div>' % ''.join([
-    fstep(1, 'Unpatch everything. Connect a phone or computer output to <b>IN L</b>. Wired, notifications muted, no EQ.'),
-    fstep(2, 'Hold <b>FREEZE</b> while powering on. The FREEZE light blinks slowly: it\'s waiting.'),
-    fstep(3, 'Play <b>Rain v0.1-beta5 firmware.wav</b> (about 2 min) at about 75% volume. Aim for <b>2–3 lights</b>, orange at most. Trim with IN GAIN.', [G, G, O, None]),
-    fstep(4, 'Let it play to the end. The module restarts by itself: a <b>red fill, then green flashes</b> = Rain is in.', [G, G, G, G]),
-    fstep('!', 'Four <b>red</b> blinks = the signal was too weak or noisy. Press FREEZE, adjust the level, play again.', [R, R, R, R], bad=True),
+    fstep(1, 'Cable from a phone or computer to <b>IN L</b>; no Bluetooth, no EQ, notifications off. Play the WAV file itself, not a copy from a chat app.'),
+    fstep(2, '<b>Set the level:</b> hold <b>MODE</b> at power-on and play the WAV. Turn the volume for <b>green, green, orange</b>, no red. Power off.', [G, G, O, None]),
+    fstep(3, 'Hold <b>FREEZE</b> at power-on. The FREEZE light blinks: waiting (no level shown until data arrives).'),
+    fstep(4, 'Play <b>Rain v0.1-beta6 firmware.wav</b> (2 min) from the start, same volume.', [G, G, O, None]),
+    fstep(5, 'The module restarts by itself: a <b>red fill, then green flashes</b> = Rain is in.', [G, G, G, G]),
+    fstep('!', 'Four <b>red</b> blinks = a packet was lost (level, noise or a glitch). Press FREEZE, check the level, play again from the start.', [R, R, R, R], bad=True),
 ]))
 after = ('<div class="s" style="font-size: 13px; line-height: 19px">Rain keeps your V/OCT calibration (shared with Clouds and Overcast). It starts with its eight factory presets; its first save (FREEZE + LOAD) replaces Overcast\'s saved sounds. To go back, flash Overcast\'s WAV the same way.</div>')
 def card(title, body):
@@ -726,8 +727,8 @@ rings = card('Playing with other modules', ''.join('<div>%s</div>' % t for t in 
     '<b>Rings into Rain:</b> into IN L/R, through Rain\'s chorus and reverb. Hold LOAD and turn BLEND on effect pages 1–3 to set how much goes into each effect.',
     '<b>Same clock</b> into TRIG and your sequencer, and the <b>same transpose CV</b> into V/OCT on both. Clouds has no CV outputs, so Rain can\'t send its notes as CV.']))
 cpu = ('<div style="display: flex; gap: 14px; align-items: center; background: #ffffff; border: 1px solid #d8d4cb; border-radius: 12px; padding: 10px 16px; font-size: 13px; line-height: 19px">'
-       '<div style="display: flex; gap: 4px; flex: none">%s</div><div><b>CPU meter.</b> Hold MODE at power-on: the lights fill with the processor load, green under 50%%, orange to 75%%, red above. Tap MODE to leave. '
-       'Past 85%% Rain fades out the quietest lane\'s note to stay smooth.</div></div>' % leds([G, G, G, None], 12))
+       '<div style="display: flex; gap: 4px; flex: none">%s</div><div><b>Level meter.</b> Hold MODE at power-on: the lights show the level at IN as the update measures it. '
+       'LOAD: CPU meter (past 85%% the quietest lane fades). MODE: play.</div></div>' % leds([G, G, O, None], 12))
 p8 = frame('Rain %s · getting started' % VER, 11,
            heading('Flashing and first steps') + flash + after + two(first, cal) + rings + cpu, gap=12)
 pages['Flashing.dc.html'] = ('11 · Flashing and first steps', page('Rain manual: flashing and first steps', p8))

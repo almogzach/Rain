@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.1 beta 6
+
+- **Cleaner presets.** Kyoto, Berlin, Desert, Reverse Dreams and Lo-fi Sunday had the master TAPE up, and the tape stage saturates by design: 12-34 dB signal-to-distortion (Lo-fi Sunday worst). TAPE is now off in every preset; every preset measures 59-68 dB (`test/preset_check.py`). Berlin's bass is now DX7 BASS 1 and Lo-fi Sunday's BILL BASS (the old ones needed a harsh brightness to be heard); levels re-matched (-29.6 LUFS).
+- **Cleaner held engines** (strings, organ, choir, FM): 6 dB of their level moved after the lane filter, so its input saturator works a quarter as hard. Same sound and level.
+- **Level meter for updates:** hold MODE at power-on, play the update WAV: the lights show the level at IN exactly as the update screen does (green, green, orange, red). Set it to green-green-orange, power off, then flash. The update screen itself (the stock bootloader) only shows its meter once data arrives, so it can't help you set the level. LOAD in this mode: the CPU meter.
+- `test/flash_sweep.py`: an update WAV through a model of the input into the real decoder, across levels and lossy copies.
+
 ## v0.1 beta 5
 
 - **Fixed: saving and loading presets did nothing on the module** (betas 1–4). The main loop read the panel's requests once and never again, so FREEZE + LOAD, preset loads and the V/OCT calibration save were ignored. `test/main_loop_check.py` now checks every build for this.

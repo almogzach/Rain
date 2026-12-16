@@ -97,7 +97,7 @@ const PresetDef kPresets[kNumPresets] = {
   // 2. Kyoto: in-sen. A koto line with a soft FM flute above it, a temple
   // bell and a low string drone; the phrase comes back with small changes.
   { "Kyoto", 0x227e7d4fu, {
-      { SOUND_DX_KEYS_PERC, 13, 0.0f, 0.7f, 0.5f, 0.55f, 1.0f, 6, 2, 0.001f, 2.5f },
+      { SOUND_DX_KEYS_PERC, 13, 0.0f, 0.6f, 0.5f, 0.55f, 1.0f, 6, 2, 0.001f, 2.5f },
       { SOUND_FM, -1, 0.0f, 0.2f, 0.3f, 0.5f, 0.55f, 5, 3, 0.08f, 1.8f },
       { SOUND_STRINGS, -1, 0.15f, 0.3f, 0.6f, 0.15f, 0.45f, 1, 0, 1.2f, 4.0f },
       { SOUND_DX_KEYS_PERC, 20, 0.0f, 0.45f, 0.35f, 0.4f, 0.55f, 2, 2, 0.001f, 5.0f } },
@@ -105,7 +105,7 @@ const PresetDef kPresets[kNumPresets] = {
     5, 0.35f, 0.4f, 0.35f, 0.3f,
     0.3f, 0.4f, 0.5f, 0, 0.2f,
     55.0f, 6.0f, 0.4f, 0.5f, 0.6f,
-    0.500f, 0.55f, 0.5f, 0.15f, 1.0f,
+    0.542f, 0.55f, 0.5f, 0.0f, 1.0f,
     { 1.0f, 0.5f, 0.0f, 0.6f, 1.0f },
     { 0.0f, 1.0f, 0.0f, 0.0f, 0.0f },
     { 1.0f, 1.0f, 0.6f, 1.0f, 1.0f },
@@ -127,11 +127,11 @@ const PresetDef kPresets[kNumPresets] = {
     { 1.0f, 0.0f, 1.0f, 0.5f, 0.0f },
     { 1.0f, 1.0f, 1.0f, 1.0f, 1.0f },
     false },
-  // 4. Berlin: a locked sequence, minor. A squelchy bass and a fast analog
+  // 4. Berlin: a locked sequence, minor. A punchy FM bass and a fast analog
   // arpeggio over a 6-step loop (it drifts against the bar), a detuned saw
   // pad and FM bell accents; dotted echoes on the arpeggio only.
   { "Berlin", 0x97056e16u, {
-      { SOUND_DX_BASS, 1, 0.0f, 0.85f, 0.85f, 0.35f, 0.75f, 8, 0, 0.001f, 0.5f },
+      { SOUND_DX_BASS, 6, 0.0f, 0.7f, 0.85f, 0.35f, 0.75f, 8, 0, 0.001f, 0.5f },
       { SOUND_DX_BASS, 14, 0.0f, 0.4f, 0.42f, 0.7f, 0.35f, 10, 2, 0.001f, 0.35f },
       { SOUND_STRINGS, -1, 0.85f, 0.7f, 0.6f, 0.3f, 0.45f, 3, 1, 0.8f, 2.5f },
       { SOUND_FM, -1, 0.75f, 0.45f, 0.18f, 0.5f, 0.8f, 6, 3, 0.001f, 1.5f } },
@@ -139,14 +139,14 @@ const PresetDef kPresets[kNumPresets] = {
     4, 0.42f, 0.45f, 0.05f, 0.35f,
     0.45f, 0.5f, 0.5f, 1, 0.3f,
     25.0f, 2.5f, 0.5f, 0.4f, 0.4f,
-    0.342f, 0.6f, 0.5f, 0.25f, 1.0f,
+    0.327f, 0.6f, 0.5f, 0.0f, 1.0f,
     { 0.0f, 1.0f, 0.3f, 1.0f, 1.0f },
     { 0.0f, 0.5f, 1.0f, 0.0f, 0.0f },
     { 0.0f, 0.6f, 1.0f, 1.0f, 1.0f },
     false },
   // 5. Desert: hijaz. A sitar in fast flurries and a reedy FM line through
   // a warbling tape echo, over a chest-voice choir and a cello; no chorus,
-  // a dark plate and warm tape.
+  // and a dark plate.
   { "Desert", 0x6f07f544u, {
       { SOUND_DX_KEYS_PERC, 12, 0.0f, 0.4f, 0.45f, 0.5f, 0.58f, 8, 2, 0.001f, 1.5f },
       { SOUND_CHOIR, -1, 0.5f, 0.2f, 0.5f, 0.25f, 0.7f, 3, 1, 1.2f, 4.0f },
@@ -156,7 +156,7 @@ const PresetDef kPresets[kNumPresets] = {
     3, 0.5f, 0.35f, 0.55f, 0.35f,
     0.3f, 0.4f, 0.5f, 0, 0.0f,
     45.0f, 5.0f, 0.3f, 0.3f, 0.5f,
-    0.411f, 0.55f, 0.45f, 0.35f, 1.0f,
+    0.456f, 0.55f, 0.45f, 0.0f, 1.0f,
     { 1.0f, 0.0f, 0.0f, 1.0f, 1.0f },
     { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f },
     { 1.0f, 1.0f, 0.5f, 1.0f, 1.0f },
@@ -174,7 +174,7 @@ const PresetDef kPresets[kNumPresets] = {
     7, 0.55f, 0.5f, 0.25f, 0.45f,
     0.5f, 0.35f, 0.6f, 2, 0.3f,
     70.0f, 10.0f, 0.7f, 0.65f, 0.6f,
-    0.330f, 0.65f, 0.5f, 0.05f, 1.0f,
+    0.338f, 0.65f, 0.5f, 0.0f, 1.0f,
     { 1.0f, 0.4f, 1.0f, 0.0f, 1.0f },
     { 1.0f, 1.0f, 0.0f, 0.0f, 0.0f },
     { 1.0f, 1.0f, 1.0f, 1.0f, 1.0f },
@@ -198,17 +198,17 @@ const PresetDef kPresets[kNumPresets] = {
     false },
   // 8. Lo-fi Sunday: mixolydian, a one-bar loop played loose. A Wurlitzer-
   // style piano, a rotary organ, an electric bass and an "oo" choir, through
-  // a wobbly echo, warm tape and the DJ filter's low-pass.
+  // a wobbly echo and the DJ filter's low-pass.
   { "Lo-fi Sunday", 0x7c99e198u, {
       { SOUND_DX_EP, 2, 0.0f, 0.45f, 0.5f, 0.5f, 0.6f, 6, 2, 0.002f, 1.6f },
       { SOUND_ORGAN, -1, 0.6f, 0.5f, 0.45f, 0.3f, 0.55f, 3, 1, 0.03f, 0.8f },
-      { SOUND_DX_BASS, 7, 0.0f, 0.88f, 0.55f, 0.3f, 0.8f, 6, 0, 0.001f, 0.6f },
+      { SOUND_DX_BASS, 5, 0.0f, 0.65f, 0.55f, 0.3f, 0.8f, 6, 0, 0.001f, 0.6f },
       { SOUND_CHOIR, -1, 0.0f, 0.5f, 0.35f, 0.3f, 0.45f, 1, 1, 1.0f, 3.0f } },
     4, 0.42f, 5, 7, 0.55f, 82.0f, 0.5f, 0.6f, 0.3f, 0.1f,
     7, 0.3f, 0.3f, 0.7f, 0.3f,
     0.3f, 0.5f, 0.45f, 0, 0.25f,
     20.0f, 1.6f, 0.35f, 0.3f, 0.35f,
-    0.406f, 0.45f, 0.36f, 0.6f, 1.0f,
+    0.466f, 0.45f, 0.36f, 0.0f, 1.0f,
     { 1.0f, 0.3f, 0.0f, 0.5f, 1.0f },
     { 1.0f, 0.0f, 0.0f, 1.0f, 0.0f },
     { 1.0f, 1.0f, 0.2f, 1.0f, 1.0f },

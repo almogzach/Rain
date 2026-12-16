@@ -14,6 +14,8 @@ void Ui::Init(State* state, Controls* controls, uint8_t brightness,
   brightness_ = brightness;
   request_ = UI_REQUEST_NONE;
   request_slot_ = 0;
+  input_peak_ = 0;
+  meter_cpu_ = false;
   combo_ = false;
   combo_fired_ = false;
   combo_at_ = 0;
@@ -228,6 +230,7 @@ void Ui::OnTap(int i, uint32_t now) {
       break;
     case UI_MODE_DIAGNOSTICS:
       if (i == SWITCH_MODE) mode_ = UI_MODE_NORMAL;
+      if (i == SWITCH_LOAD) meter_cpu_ = !meter_cpu_;
       break;
     default:
       break;
@@ -259,6 +262,35 @@ bool Ui::PaintStep(uint32_t now, LedFrame* frame) const {
   SetColor(frame, index & 3, group, brightness_);
   (void)now;
   return true;
+}
+
+// The bootloader's level bar (clouds/bootloader/bootloader.cc: lut_db and
+// Leds::PaintBar), so the lights read the same here as on the update screen:
+// light 1 fills from -24 to -18 dBFS of meter level, light 2 (green) to -12,
+// light 3 (orange) to -6, light 4 (red) to 0.
+void Ui::PaintInputMeter(int32_t peak, LedFrame* frame) {
+  int32_t index = peak >> 7;
+  if (index > 255) index = 255;
+  if (index < 16) return;
+  int32_t db = static_cast<int32_t>(
+      8192.0f * poly4::FastLog2(static_cast<float>(index) / 16.0f));
+  if (db > 32767) db = 32767;
+  db <<= 1;
+  if (db >= 49152) {
+    SetColor(frame, 3, 2, static_cast<uint8_t>((db - 49152) >> 6));
+    SetColor(frame, 2, 1, 255);
+    SetColor(frame, 1, 0, 255);
+    SetColor(frame, 0, 0, 255);
+  } else if (db >= 32768) {
+    SetColor(frame, 2, 1, static_cast<uint8_t>((db - 32768) >> 6));
+    SetColor(frame, 1, 0, 255);
+    SetColor(frame, 0, 0, 255);
+  } else if (db >= 16384) {
+    SetColor(frame, 1, 0, static_cast<uint8_t>((db - 16384) >> 6));
+    SetColor(frame, 0, 0, 255);
+  } else {
+    SetColor(frame, 0, 0, static_cast<uint8_t>(db >> 6));
+  }
 }
 
 void Ui::Paint(uint32_t now, const uint32_t* note_at, float cpu_load,
@@ -301,6 +333,11 @@ void Ui::Paint(uint32_t now, const uint32_t* note_at, float cpu_load,
       for (int i = 0; i < 4; ++i) SetColor(frame, i, 2, 255);
       return;
     case UI_MODE_DIAGNOSTICS:
+      if (!meter_cpu_) {
+        PaintInputMeter(input_peak_, frame);
+        frame->freeze = (now & 128) != 0;   // as the update screen, waiting
+        return;
+      }
       {
         int group = cpu_load < 0.5f ? 0 : (cpu_load < 0.75f ? 1 : 2);
         for (int i = 0; i < 4; ++i) {

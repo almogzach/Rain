@@ -47,6 +47,7 @@ class MonoJunoFilter {
       float G3 = G2 * G;
       float S = B * (G3 * s0 + G2 * s1 + G * s2 + s3);
       float u = (io[n] * compensation - k * S) * inverse;
+      { using namespace poly4; POLY4_PROBE(PROBE_FILTER_SAT, u); }
       u = poly4::SoftSat(u * drive) * drive_inverse;
       float v = (u - s0) * G; float y0 = v + s0; s0 = y0 + v;
       v = (y0 - s1) * G; float y1 = v + s1; s1 = y1 + v;

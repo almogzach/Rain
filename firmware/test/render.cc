@@ -17,6 +17,16 @@
 #include "rain/presets.h"
 #include "rain/state.h"
 
+#ifdef POLY4_PROBES
+// Distortion check (test/build_probes.sh): --linear makes every saturator
+// linear (DX7 knee clip, Juno input saturator, tape delay write, master
+// tape); the difference to a normal render is the distortion they add.
+namespace poly4 {
+float g_probe_peak[PROBE_LAST];
+bool g_linear_saturators = false;
+}  // namespace poly4
+#endif
+
 using namespace rain;
 
 static const size_t kDelayBytes = 32000 * 3;
@@ -120,6 +130,15 @@ struct Rig {
            20.0f * log10f(peak + 1e-9f),
            10.0 * log10(sum_sq / static_cast<double>(frames) + 1e-12),
            notes[0], notes[1], notes[2], notes[3], clipped ? "  CLIPPED" : "");
+#ifdef POLY4_PROBES
+    // Peak into the DX7 knee clipper (linear below 0.9) and into the lane
+    // filter's input saturator (x kJunoDrive inside SoftSat: 1.5 / drive is
+    // where it bends hard).
+    printf("  probes: DX7 knee %.3f  filter sat %.3f (x drive %.2f = %.3f)\n",
+           poly4::g_probe_peak[poly4::PROBE_DX_CLIP], poly4::g_probe_peak[poly4::PROBE_FILTER_SAT],
+           poly4::kJunoDrive, poly4::g_probe_peak[poly4::PROBE_FILTER_SAT] * poly4::kJunoDrive);
+    for (int i = 0; i < poly4::PROBE_LAST; ++i) poly4::g_probe_peak[i] = 0.0f;
+#endif
     peak = 0.0f;
     sum_sq = 0.0;
     frames = 0;
@@ -142,6 +161,9 @@ int main(int argc, char** argv) {
   for (int i = 2; i < argc; ++i) {
     if (!strcmp(argv[i], "--clock") && i + 1 < argc) rig.clock_ms = static_cast<float>(atof(argv[++i]));
     if (!strcmp(argv[i], "--demo")) demo = true;
+#ifdef POLY4_PROBES
+    if (!strcmp(argv[i], "--linear")) poly4::g_linear_saturators = true;
+#endif
     if (!strcmp(argv[i], "--preset") && i + 1 < argc) {
       // Factory preset 1..8, as loaded on the module (its loops' seed).
       int n = atoi(argv[++i]) - 1;

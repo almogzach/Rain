@@ -1306,6 +1306,60 @@ static void TestSendMatrix() {
   }
 }
 
+// Beta 6: power-on + MODE shows the input level as the update screen does.
+static void TestInputMeter() {
+  State s;
+  DefaultState(&s);
+  CalibrationData cal;
+  cal.pitch_offset = 66.67f;
+  cal.pitch_scale = -84.26f;
+  for (int i = 0; i < clouds::ADC_CHANNEL_LAST; ++i) cal.offset[i] = 0.505f;
+  Controls c;
+  c.Init(&cal, &s);
+  Ui ui;
+  ui.Init(&s, &c, 200, false, true, BOOT_OK, 0);
+  uint32_t notes[kNumLanes] = { 0, 0, 0, 0 };
+  LedFrame frame;
+  // The bootloader's bar: index = peak >> 7, db = 8192 log2(index / 16),
+  // lights fill at db 8192, 16384, 24576 (x2 in PaintBar).
+  struct { int32_t peak; int lit; const char* what; } cases[] = {
+    { 1000, 0, "below -24 dBFS: dark" },
+    { 3000, 1, "-21 dBFS: light 1 green" },
+    { 6000, 2, "-15 dBFS: lights 1-2 green" },
+    { 12000, 3, "-9 dBFS: light 3 orange" },
+    { 24000, 4, "-3 dBFS: light 4 red" },
+  };
+  for (const auto& k : cases) {
+    ui.set_input_peak(k.peak);
+    ui.Paint(5, notes, 0.3f, &frame);
+    int lit = 0;
+    for (int i = 0; i < 4; ++i) if (frame.red[i] || frame.green[i]) lit = i + 1;
+    CHECK(lit == k.lit, "meter: %s (%d lit)", k.what, lit);
+  }
+  ui.set_input_peak(12000);
+  ui.Paint(5, notes, 0.3f, &frame);
+  CHECK(frame.green[0] && !frame.red[0] && frame.green[1] && !frame.red[1] &&
+        frame.red[2] && frame.green[2], "green, green, orange");
+  ui.set_input_peak(30000);
+  ui.Paint(5, notes, 0.3f, &frame);
+  CHECK(frame.red[3] && !frame.green[3], "the fourth light red");
+  // LOAD: the CPU meter instead; MODE: play.
+  bool up[SWITCH_LAST] = { false, false, false };
+  bool load[SWITCH_LAST] = { false, true, false };
+  bool mode[SWITCH_LAST] = { true, false, false };
+  uint32_t t = 0;
+  for (int i = 0; i < 200; ++i) ui.Tick(t++, up);   // MODE from power-on let go
+  for (int i = 0; i < 60; ++i) ui.Tick(t++, load);
+  for (int i = 0; i < 30; ++i) ui.Tick(t++, up);
+  ui.set_input_peak(0);
+  ui.Paint(t, notes, 0.6f, &frame);
+  CHECK(frame.red[1] == 255 && frame.green[1] == 255 && frame.red[3] == 0 && frame.green[3] == 0,
+        "LOAD: the CPU meter, 60%% (orange, two and a half lights)");
+  for (int i = 0; i < 60; ++i) ui.Tick(t++, mode);
+  for (int i = 0; i < 30; ++i) ui.Tick(t++, up);
+  CHECK(ui.mode() == UI_MODE_NORMAL, "MODE: play");
+}
+
 int main() {
   TestScales();
   TestGeneratorClock();
@@ -1325,6 +1379,7 @@ int main() {
   TestBrowse();
   TestPresetChange();
   TestSendMatrix();
+  TestInputMeter();
   printf("%d checks, %d failures\n", checks, failures);
   return failures ? 1 : 0;
 }
