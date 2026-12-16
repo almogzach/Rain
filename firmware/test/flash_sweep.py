@@ -4,8 +4,10 @@
 # Plays the WAV through a model of the input (level, the codec's full-scale
 # clip, 20 Hz AC coupling, 18 kHz low-pass, -70 dBFS noise, 50 Hz hum) into
 # the real bootloader decoder (demod_verify, 2 s sector erase stalls), from
-# +12 to -50 dBFS. Beta 6: OK from about -30 to +12 dBFS; lossy copies (AAC
-# 128k, e.g. Bluetooth) fail, MP3 192k+ and 44.1 kHz playback pass.
+# +12 to -50 dBFS. Beta 6: OK from about -30 to +12 dBFS; beta 7: OK from
+# -30 to +6, +9 failed: above 0 dBFS the codec clips and decoding is down to
+# luck (the level meter's red light). Lossy copies (AAC 128k, e.g.
+# Bluetooth) fail, MP3 192k+ and 44.1 kHz playback pass.
 import sys, wave, subprocess, numpy as np
 from scipy.signal import butter, lfilter, resample_poly
 DV='build/poly4_test/demod_verify'

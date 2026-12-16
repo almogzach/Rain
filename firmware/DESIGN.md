@@ -6,7 +6,7 @@ It is a sibling of [Overcast](https://github.com/almogzach/overcast) and reuses 
 
 ## Flashing
 
-Same as Overcast: hold FREEZE while powering on, then play `Rain v0.1-beta6 firmware.wav` into IN L. Set the level first with the level meter (power-on + MODE, below).
+Same as Overcast: hold FREEZE while powering on, then play `Rain v0.1-beta7 firmware.wav` into IN L. Set the level first with the level meter (power-on + MODE, below): green, green, orange, never red. In the input simulation (`test/flash_sweep.py`) the WAV decodes from about -30 to +6 dBFS; above 0 dBFS the input clips and an update may fail.
 
 - Calibration (sector 1) is shared with stock Clouds and Overcast.
 - Overcast's saved sounds are not loaded. Rain starts with its eight factory presets, and its first save (FREEZE + LOAD) erases Overcast's save sector.
@@ -148,7 +148,7 @@ Eight slots. A slot plays its factory preset until you save into it.
 | 7 | Chamber | Harmonic minor, 5 notes | 92 | 16 steps, mostly repeats | DX7 CELLO 1 C2 ÷2 · VIOLAS C3 ×1 · VIOLINS 2 C4 ×1 · FR HORNS C3 ÷4 | No delay, no chorus; a 3 s hall plate; legato |
 | 8 | Lo-fi Sunday | Mixolydian, 5 notes | 82 | 8 steps, mostly repeats | DX7 WINTRHODES C4 ×1 · Organ, rotary slow C3 ÷4 · DX7 BILL BASS C2 ×1 · Choir "oo" C3 ÷8 | Wobbly dotted echo; chorus on piano and choir; small room; DJ low-pass; jitter 0.55 |
 
-No preset uses TAPE (beta 6): the master tape stage saturates by design (beta 5's tape presets measured 12–34 dB SDR); every preset now measures 59–68 dB with `test/preset_check.py`, ≥ 57 dB on the dry path in its worst half second. All in C at PITCH noon. Their volumes are set so that each measures −29.6 LUFS like preset 1 (`test/render.cc --presets`, gated K-weighted loudness); lanes within a preset are balanced to a few dB of each other. Seeds were chosen with `test/seed_search.cc` so every lane plays about as often as its density asks (a locked loop with an unlucky seed can leave a lane silent), and from their opening notes for the locked bass lines (Berlin: C B♭ E♭ G C; Lo-fi: C B♭ D C). CPU: 73–81% with every lane busy (`cpu_estimate.py --presets`).
+TAPE (beta 7) is linear and at unity gain below a threshold that falls from -6 dBFS (just past 0) to -12 at noon and -18 fully right, and saturates softly above it; the presets use it for warmth below its threshold (Kyoto 0.15, Berlin 0.25, Desert 0.35, Reverse Dreams 0.05, Lo-fi 0.3). Every preset measures 59–67 dB signal-to-distortion with `test/preset_check.py` (level-matched), 64–74 dB on the dry path. All in C at PITCH noon. Their volumes are set so that each measures −29.6 LUFS like preset 1 (`test/render.cc --presets`, gated K-weighted loudness); lanes within a preset are balanced to a few dB of each other. Seeds were chosen with `test/seed_search.cc` so every lane plays about as often as its density asks (a locked loop with an unlucky seed can leave a lane silent), and from their opening notes for the locked bass lines (Berlin: C B♭ E♭ G C; Lo-fi: C B♭ D C). CPU: 73–81% with every lane busy (`cpu_estimate.py --presets`).
 
 ## Factory sound (preset 1)
 
@@ -167,17 +167,18 @@ Effects: a dotted delay (1.5 ticks) on the keys, a long plate on everything (ret
 
 - `generator.*`: clock, lanes, scales (`scales.h`), lock loop (seeded per preset). `state.*`: panel state, saved record (magic 0xd5; Overcast's is 0xb7), the preset bank (magic 0xd6). `presets.*`: the eight factory presets. `settings.*`: the slots (`PresetSlots`, also in the host tests) and flash.
 - **Gain staging (beta 6):** the held engines enter the lane filter 6 dB lower and get it back after the filter (`kHeldTrimDb`, `kHeldPostFilterGain`); the DX7 lanes keep Overcast's -4.4 dB before, +18 dB after. The filter's input saturator stays below 1% on every engine.
+- **Master (beta 7):** `dsp/rain_master.h` is Overcast's master with a new tape stage: `KneeClip(x · drive, 0.5) / drive`, drive 2^(2·TAPE) (0 to +12 dB). Unity gain and exactly linear below 0.5 / drive (-6 dBFS just past 0, -12 at noon, -18 fully right), soft saturation above it up to a ceiling 6 dB higher; then Overcast's head loss (16 kHz → 6 kHz) and hiss (up to -66 dBFS). `TestTape` checks the level, the clean zone and the saturation. Overcast's tape (a cubic clipper with makeup gain) distorted at every level and turned quiet signals up by up to 6 dB.
 - `dsp/lane_engines.h` is generated from Overcast's `poly4/dsp/engines.h` by `tools/fork_engines.py`. It is the same DSP, with one voice per lane, the ensemble/rotary moved after the lane filter, and the Choir's formants on one channel. `dsp/lane_dx.h` is Overcast's DX7 engine for a lane. `dsp/mono_juno_filter.h` is Overcast's Juno filter on one channel.
 - `dsp/rain_processor.*`: lanes + input → four buses in one pass (dry, delay, chorus, reverb sends) → tape delay (fully wet, 1.0 s here) → chorus (fully wet; echoes join its bus) → plate (wet; echoes and chorus join) → dry + returns × global dry/wet, × 0.768 (keeps beta 2's level) → master. Functions are aligned to 16 bytes (`-falign-functions=16`): without it, where the linker put the DX7 and delay loops moved the estimate by up to 8%.
 - **CPU governor:** past 85% load, the quietest lane fades out (4 ms).
-- **CPU estimate** (`test/cpu_estimate.py`, the same emulator model as Overcast):
+- **CPU estimate** (`test/cpu_estimate.py`, the same emulator model as Overcast; beta 7: presets 71–79%, worst 88.6%):
   - factory sound: 72% (beta 2: 70%);
   - four DX7 lanes: 75–77%;
   - worst case (four organ lanes with every effect heavy): 88% (beta 2: 85%); past 85% the governor fades out the quietest lane.
 
 Build: `./build.sh` at the repository root. Tests, from `eurorack/` (after a build, which links `rain` and `poly4` there):
 
-- `bash rain/test/build_host.sh rain_test` (349 checks);
+- `bash rain/test/build_host.sh rain_test` (371 checks);
 - `bash rain/test/build_probes.sh && python3 rain/test/preset_check.py` (preset loudness and distortion), `python3 rain/test/flash_sweep.py build/rain/rain.wav build/rain/rain_final.bin` (update WAV robustness);
 - `python3 rain/test/main_loop_check.py build/rain/rain.elf` after every build: the main loop must re-read the panel's requests (`ui.h`'s `request_` is volatile; without it, betas 1–4 never saved or loaded);
 - `bash rain/test/build_host.sh render`, then `build/rain_test/render out.wav --demo` (audition), `--preset N` (one preset) or `--presets` (all eight, `seconds` each);

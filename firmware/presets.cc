@@ -105,7 +105,7 @@ const PresetDef kPresets[kNumPresets] = {
     5, 0.35f, 0.4f, 0.35f, 0.3f,
     0.3f, 0.4f, 0.5f, 0, 0.2f,
     55.0f, 6.0f, 0.4f, 0.5f, 0.6f,
-    0.542f, 0.55f, 0.5f, 0.0f, 1.0f,
+    0.542f, 0.55f, 0.5f, 0.15f, 1.0f,
     { 1.0f, 0.5f, 0.0f, 0.6f, 1.0f },
     { 0.0f, 1.0f, 0.0f, 0.0f, 0.0f },
     { 1.0f, 1.0f, 0.6f, 1.0f, 1.0f },
@@ -139,14 +139,14 @@ const PresetDef kPresets[kNumPresets] = {
     4, 0.42f, 0.45f, 0.05f, 0.35f,
     0.45f, 0.5f, 0.5f, 1, 0.3f,
     25.0f, 2.5f, 0.5f, 0.4f, 0.4f,
-    0.327f, 0.6f, 0.5f, 0.0f, 1.0f,
+    0.327f, 0.6f, 0.5f, 0.25f, 1.0f,
     { 0.0f, 1.0f, 0.3f, 1.0f, 1.0f },
     { 0.0f, 0.5f, 1.0f, 0.0f, 0.0f },
     { 0.0f, 0.6f, 1.0f, 1.0f, 1.0f },
     false },
   // 5. Desert: hijaz. A sitar in fast flurries and a reedy FM line through
   // a warbling tape echo, over a chest-voice choir and a cello; no chorus,
-  // and a dark plate.
+  // a dark plate and warm tape.
   { "Desert", 0x6f07f544u, {
       { SOUND_DX_KEYS_PERC, 12, 0.0f, 0.4f, 0.45f, 0.5f, 0.58f, 8, 2, 0.001f, 1.5f },
       { SOUND_CHOIR, -1, 0.5f, 0.2f, 0.5f, 0.25f, 0.7f, 3, 1, 1.2f, 4.0f },
@@ -156,7 +156,7 @@ const PresetDef kPresets[kNumPresets] = {
     3, 0.5f, 0.35f, 0.55f, 0.35f,
     0.3f, 0.4f, 0.5f, 0, 0.0f,
     45.0f, 5.0f, 0.3f, 0.3f, 0.5f,
-    0.456f, 0.55f, 0.45f, 0.0f, 1.0f,
+    0.456f, 0.55f, 0.45f, 0.35f, 1.0f,
     { 1.0f, 0.0f, 0.0f, 1.0f, 1.0f },
     { 0.0f, 0.0f, 0.0f, 0.0f, 0.0f },
     { 1.0f, 1.0f, 0.5f, 1.0f, 1.0f },
@@ -174,7 +174,7 @@ const PresetDef kPresets[kNumPresets] = {
     7, 0.55f, 0.5f, 0.25f, 0.45f,
     0.5f, 0.35f, 0.6f, 2, 0.3f,
     70.0f, 10.0f, 0.7f, 0.65f, 0.6f,
-    0.338f, 0.65f, 0.5f, 0.0f, 1.0f,
+    0.338f, 0.65f, 0.5f, 0.05f, 1.0f,
     { 1.0f, 0.4f, 1.0f, 0.0f, 1.0f },
     { 1.0f, 1.0f, 0.0f, 0.0f, 0.0f },
     { 1.0f, 1.0f, 1.0f, 1.0f, 1.0f },
@@ -198,7 +198,7 @@ const PresetDef kPresets[kNumPresets] = {
     false },
   // 8. Lo-fi Sunday: mixolydian, a one-bar loop played loose. A Wurlitzer-
   // style piano, a rotary organ, an electric bass and an "oo" choir, through
-  // a wobbly echo and the DJ filter's low-pass.
+  // a wobbly echo, warm tape and the DJ filter's low-pass.
   { "Lo-fi Sunday", 0x7c99e198u, {
       { SOUND_DX_EP, 2, 0.0f, 0.45f, 0.5f, 0.5f, 0.6f, 6, 2, 0.002f, 1.6f },
       { SOUND_ORGAN, -1, 0.6f, 0.5f, 0.45f, 0.3f, 0.55f, 3, 1, 0.03f, 0.8f },
@@ -208,7 +208,7 @@ const PresetDef kPresets[kNumPresets] = {
     7, 0.3f, 0.3f, 0.7f, 0.3f,
     0.3f, 0.5f, 0.45f, 0, 0.25f,
     20.0f, 1.6f, 0.35f, 0.3f, 0.35f,
-    0.466f, 0.45f, 0.36f, 0.0f, 1.0f,
+    0.466f, 0.45f, 0.36f, 0.3f, 1.0f,
     { 1.0f, 0.3f, 0.0f, 0.5f, 1.0f },
     { 1.0f, 0.0f, 0.0f, 1.0f, 0.0f },
     { 1.0f, 1.0f, 0.2f, 1.0f, 1.0f },

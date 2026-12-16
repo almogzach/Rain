@@ -13,10 +13,10 @@
 #include "stmlib/stmlib.h"
 
 #include "poly4/dsp/chorus.h"
-#include "poly4/dsp/master.h"
 #include "poly4/dsp/plate_reverb.h"
 #include "poly4/dsp/tape_delay.h"
 #include "rain/dsp/lane.h"
+#include "rain/dsp/rain_master.h"
 #include "rain/generator.h"
 
 namespace rain {
@@ -40,7 +40,7 @@ struct ProcessorParams {
   poly4::ReverbParams reverb;
   float reverb_mix;            // the reverb return level
   float global_mix;
-  poly4::MasterParams master;
+  MasterParams master;
   bool freeze;
 };
 
@@ -86,7 +86,7 @@ class Processor {
   poly4::Chorus chorus_;
   poly4::TapeDelay delay_;
   poly4::PlateReverb reverb_;
-  poly4::Master master_;
+  Master master_;
   void Reset();
 
   // Set by the main loop, read by the audio interrupt.

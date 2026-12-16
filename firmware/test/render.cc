@@ -25,6 +25,9 @@ namespace poly4 {
 float g_probe_peak[PROBE_LAST];
 bool g_linear_saturators = false;
 }  // namespace poly4
+namespace rain {
+float g_tape_drive_peak = 0.0f;
+}  // namespace rain
 #endif
 
 using namespace rain;
@@ -134,10 +137,13 @@ struct Rig {
     // Peak into the DX7 knee clipper (linear below 0.9) and into the lane
     // filter's input saturator (x kJunoDrive inside SoftSat: 1.5 / drive is
     // where it bends hard).
-    printf("  probes: DX7 knee %.3f  filter sat %.3f (x drive %.2f = %.3f)\n",
+    // And into the master tape's knee clipper (linear below kTapeKnee).
+    printf("  probes: DX7 knee %.3f  filter sat %.3f (x drive %.2f = %.3f)  tape %.3f (knee %.2f)\n",
            poly4::g_probe_peak[poly4::PROBE_DX_CLIP], poly4::g_probe_peak[poly4::PROBE_FILTER_SAT],
-           poly4::kJunoDrive, poly4::g_probe_peak[poly4::PROBE_FILTER_SAT] * poly4::kJunoDrive);
+           poly4::kJunoDrive, poly4::g_probe_peak[poly4::PROBE_FILTER_SAT] * poly4::kJunoDrive,
+           g_tape_drive_peak, kTapeKnee);
     for (int i = 0; i < poly4::PROBE_LAST; ++i) poly4::g_probe_peak[i] = 0.0f;
+    g_tape_drive_peak = 0.0f;
 #endif
     peak = 0.0f;
     sum_sq = 0.0;

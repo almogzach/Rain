@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.1 beta 7
+
+- **TAPE saturates only when you push it.** Below a threshold the tape stage is now completely clean and at the same level at every setting; above it the sound bends softly into saturation. The threshold falls as you turn TAPE up: -6 dBFS just past zero, -12 dBFS at noon, -18 dBFS fully right, so the left half adds warmth (head loss, a little hiss) and only touches the loudest peaks, and the right half saturates more and more. Overcast's tape (used up to beta 6) had no clean zone and turned quiet sounds up by up to 6 dB.
+- **The presets have their tape back** (Kyoto, Berlin, Desert, Reverse Dreams; Lo-fi Sunday at 0.3 instead of 0.6): warmth without saturation, 59-67 dB signal-to-distortion, all at -29.6 LUFS.
+- A correction to beta 6: its distortion figures counted the old tape's level boost as distortion. Level-matched, beta 5's tape presets measured 37-53 dB; Lo-fi Sunday's TAPE 0.6 really did saturate (28 dB at its peaks). `test/preset_check.py` now matches levels before measuring.
+- Update WAVs: in the input simulation, beta 7's WAV decodes from about -30 to +6 dBFS. Louder than that, the input clips (the level meter's red light) and an update may fail.
+
 ## v0.1 beta 6
 
 - **Cleaner presets.** Kyoto, Berlin, Desert, Reverse Dreams and Lo-fi Sunday had the master TAPE up, and the tape stage saturates by design: 12-34 dB signal-to-distortion (Lo-fi Sunday worst). TAPE is now off in every preset; every preset measures 59-68 dB (`test/preset_check.py`). Berlin's bass is now DX7 BASS 1 and Lo-fi Sunday's BILL BASS (the old ones needed a harsh brightness to be heard); levels re-matched (-29.6 LUFS).

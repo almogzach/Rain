@@ -1360,6 +1360,84 @@ static void TestInputMeter() {
   CHECK(ui.mode() == UI_MODE_NORMAL, "MODE: play");
 }
 
+// The master tape (beta 7): unity gain and no distortion below its threshold
+// at every setting (-6 dBFS just past 0, -12 at noon, -18 fully right), soft
+// saturation above it, more as TAPE goes up; bypassed at 0.
+struct TapeResult { float level_db; float h3_dbc; float peak; };
+
+static TapeResult RunTape(float tape, float amplitude, std::vector<float>* in_out = NULL) {
+  Master m;
+  m.Init();
+  stmlib::Random::Seed(1);
+  MasterParams p = { 0.5f, 0.5f, 0.5f, tape };
+  const int kPeriod = 128;  // 250 Hz
+  const int kBlocks = 2000;  // 2 s
+  const int kSkip = 500;  // the tape fades in over a block; settle first
+  double re1 = 0, im1 = 0, re3 = 0, im3 = 0;
+  float peak = 0.0f;
+  int count = 0;
+  for (int b = 0; b < kBlocks; ++b) {
+    StereoFrame io[kBlockSize];
+    for (size_t n = 0; n < kBlockSize; ++n) {
+      int t = b * kBlockSize + n;
+      io[n].l = io[n].r = amplitude * sinf(6.2831853f * (t % kPeriod) / kPeriod);
+    }
+    m.Process(p, io, kBlockSize);
+    for (size_t n = 0; n < kBlockSize; ++n) {
+      if (in_out) in_out->push_back(io[n].l);
+      if (b < kSkip) continue;
+      int t = b * kBlockSize + n - kBlockSize;  // the master delays one block
+      double ph = 6.283185307 * (t % kPeriod) / kPeriod;
+      re1 += io[n].l * cos(ph); im1 += io[n].l * sin(ph);
+      re3 += io[n].l * cos(3 * ph); im3 += io[n].l * sin(3 * ph);
+      if (fabsf(io[n].l) > peak) peak = fabsf(io[n].l);
+      ++count;
+    }
+  }
+  double a1 = 2.0 * sqrt(re1 * re1 + im1 * im1) / count;
+  double a3 = 2.0 * sqrt(re3 * re3 + im3 * im3) / count;
+  TapeResult r;
+  r.level_db = 20.0f * log10f(static_cast<float>(a1 / amplitude));
+  r.h3_dbc = 20.0f * log10f(static_cast<float>(a3 / a1) + 1e-12f);
+  r.peak = peak;
+  return r;
+}
+
+static void TestTape() {
+  // Bypassed at 0: the input comes out unchanged, one block late.
+  std::vector<float> out;
+  RunTape(0.0f, 0.3f, &out);
+  float worst = 0.0f;
+  for (size_t i = kBlockSize; i < out.size(); ++i) {
+    int t = i - kBlockSize;
+    float x = 0.3f * sinf(6.2831853f * (t % 128) / 128);
+    if (fabsf(out[i] - x) > worst) worst = fabsf(out[i] - x);
+  }
+  CHECK(worst < 1e-6f, "tape 0: bypassed (%g)", worst);
+
+  // -20 dBFS: unity gain and clean at every setting.
+  const float settings[] = { 0.05f, 0.15f, 0.25f, 0.5f, 0.75f, 1.0f };
+  for (float t : settings) {
+    TapeResult r = RunTape(t, 0.1f);
+    CHECK(fabsf(r.level_db) < 0.05f, "tape %.2f: -20 dBFS keeps its level (%+.3f dB)", t, r.level_db);
+    CHECK(r.h3_dbc < -80.0f, "tape %.2f: -20 dBFS clean (H3 %.1f dBc)", t, r.h3_dbc);
+  }
+  // Just below the threshold: still clean (-7 dBFS at 0.1, -13 at noon).
+  TapeResult r = RunTape(0.1f, 0.44f);
+  CHECK(r.h3_dbc < -80.0f && fabsf(r.level_db) < 0.05f, "tape 0.1: -7 dBFS clean (H3 %.1f dBc)", r.h3_dbc);
+  r = RunTape(0.5f, 0.22f);
+  CHECK(r.h3_dbc < -80.0f && fabsf(r.level_db) < 0.05f, "tape noon: -13 dBFS clean (H3 %.1f dBc)", r.h3_dbc);
+  // Above it: saturation, rising with TAPE; the peaks come down.
+  float previous = -200.0f;
+  for (float t : { 0.5f, 0.75f, 1.0f }) {
+    TapeResult s = RunTape(t, 0.5f);
+    CHECK(s.h3_dbc > previous + 3.0f, "tape %.2f: -6 dBFS saturates more (H3 %.1f dBc)", t, s.h3_dbc);
+    CHECK(s.peak < 0.5f, "tape %.2f: -6 dBFS peaks come down (%.3f)", t, s.peak);
+    previous = s.h3_dbc;
+  }
+  CHECK(previous > -30.0f, "tape full: -6 dBFS clearly saturated (H3 %.1f dBc)", previous);
+}
+
 int main() {
   TestScales();
   TestGeneratorClock();
@@ -1380,6 +1458,7 @@ int main() {
   TestPresetChange();
   TestSendMatrix();
   TestInputMeter();
+  TestTape();
   printf("%d checks, %d failures\n", checks, failures);
   return failures ? 1 : 0;
 }

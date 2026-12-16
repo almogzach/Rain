@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-# Rain — checks the factory presets: loudness and distortion (beta 6).
+# Rain — checks the factory presets: loudness and distortion (beta 6; beta 7:
+# level-matched SDR).
 #
 #   bash rain/test/build_host.sh render && bash rain/test/build_probes.sh
 #   python3 rain/test/preset_check.py [seconds] [--set ...]
@@ -8,9 +9,13 @@
 # each lane alone (target: every preset at preset 1's -29.6 LUFS, lanes within
 # a few dB of the lead), and the distortion the saturators add: the preset is
 # rendered as on the module and again with every saturator linear
-# (render_probes --linear); SDR = signal over their difference (dB, higher is
-# cleaner; aim >= 54 dB on the dry path, `--set g:29=0`). Beta 5's presets
-# with TAPE up measured 12-34 dB: the tape stage saturates by design.
+# (render_probes --linear); SDR = signal over their difference, after a
+# best-fit gain between the two renders, so that a level change is not
+# counted as distortion (dB, higher is cleaner; aim >= 54 dB, and on the dry
+# path, `--set g:29=0`). Beta 6 counted Overcast's tape level boost (0.2 to
+# 1.8 dB) as distortion: beta 5's tape presets read 12-34 dB, but measured
+# 37-53 dB level-matched (Lo-fi's TAPE 0.6 did saturate: 28 dB at its
+# peaks). Beta 7's tape is unity gain and linear below its threshold.
 import subprocess
 import sys
 import wave
@@ -59,8 +64,10 @@ def sdr(args):
   x, _ = render(PROBES, args, 'a')
   y, _ = render(PROBES, args + ['--linear'], 'b')
   n = min(len(x), len(y))
-  d = x[:n] - y[:n]
-  return 10 * np.log10(np.sum(y[:n] ** 2) / (np.sum(d ** 2) + 1e-20))
+  x, y = x[:n], y[:n]
+  g = np.sum(x * y) / (np.sum(y * y) + 1e-20)
+  d = x - g * y
+  return 10 * np.log10(np.sum((g * y) ** 2) / (np.sum(d ** 2) + 1e-20))
 
 
 def main():

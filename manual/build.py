@@ -8,7 +8,7 @@ import json, os, random, re, datetime
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'project')
 os.makedirs(OUT, exist_ok=True)
 
-VER = 'v0.1 beta 6'
+VER = 'v0.1 beta 7'
 NPAGES = 11
 GREEN, ORANGE, RED = '#2F9E61', '#D9822B', '#D64545'
 TINT = {GREEN: '#DDEFE4', ORANGE: '#F6E3CF', RED: '#F7DEDB'}
@@ -461,7 +461,7 @@ preset_rows = [
     ['5', 'Desert', 'Hijaz · 84', 'Sitar flurries, a reedy FM line, a chest-voice choir, a cello', 'A warbling tape echo; no chorus; a dark plate'],
     ['6', 'Reverse Dreams', 'Whole tone · 60', 'A soft electric piano, a glockenspiel (3 against 2), an airy pad', 'The reverse delay; a shuffled loop; a wide, bright plate'],
     ['7', 'Chamber', 'Harmonic minor · 92', 'Cello, violas, violins and French horns, legato', 'No delay, no chorus: the players in a hall'],
-    ['8', 'Lo-fi Sunday', 'Mixolydian · 82', 'A Wurlitzer-style piano, a rotary organ, an electric bass, an "oo" choir', 'Loose timing, a wobbly echo and the DJ low-pass'],
+    ['8', 'Lo-fi Sunday', 'Mixolydian · 82', 'A Wurlitzer-style piano, a rotary organ, an electric bass, an "oo" choir', 'Loose timing, a wobbly echo, warm tape, the DJ low-pass'],
 ]
 ptable = table('22px 118px 112px minmax(0, 1.2fr) minmax(0, 1fr)', ['#', 'Preset', 'Scale · BPM', 'You hear', 'It shows'],
                [[a, '<b>%s</b>' % b, c, d, e] for a, b, c, d, e in preset_rows], size=12)
@@ -547,10 +547,10 @@ master_box = fx_box([
     knob(52, KTEAL, 'Size', 'Width', 'left mono · noon as is · right wider'),
     knob(52, '#ffffff', 'Pitch', 'Key', 'always', muted=True)], [
     knob(34, KRED, 'Density', 'DJ filter', 'left low-pass · noon off · right high-pass'),
-    knob(34, KTEAL, 'Texture', 'Tape', 'left clean · warmth, saturation, hiss'),
+    knob(34, KTEAL, 'Texture', 'Tape', 'left half warmth · right half saturation'),
     knob(34, '#ffffff', 'Blend', 'Global dry / wet', 'left dry lanes · right all effects'),
     '<div></div>'])
-mboxes = boxes('<b>No clipping at the output.</b> A limiter at the very end catches peaks. TAPE saturates on purpose: keep it low for a clean sound (the presets leave it off).',
+mboxes = boxes('<b>No clipping at the output.</b> A limiter at the very end catches peaks. TAPE is clean on quiet and normal levels; only loud peaks saturate, more as you turn it right.',
                '<b>One-knob bypass.</b> Turn Global dry / wet fully left to hear the dry lanes. The delay, chorus and reverb keep their own settings.')
 p6 = frame('Rain %s · green screens' % VER, 7,
            fx_title(3, 'Reverb') + rev_box + tone + '<div style="border-top: 1px solid #cfcbc2"></div>'
@@ -637,7 +637,7 @@ master_rows = [
     ('Position', 'Volume', 'The output level. Noon: normal; right: up to +6 dB.', False),
     ('Size', 'Width', 'Stereo width. Left: mono; noon: as is; right: wider.', False),
     ('Density', 'DJ filter', 'Left: low-pass; right: high-pass; noon: off.', False),
-    ('Texture', 'Tape', 'Tape warmth and saturation, with hiss further right.', False),
+    ('Texture', 'Tape', 'Left half: warmth, clean. From noon, loud peaks saturate, more further right.', False),
     ('Blend', 'Global dry / wet', 'How much of all the effects you hear. Left: the dry lanes only.', False),
 ]
 sends_note = ('<div class="box" style="font-size: 13px; line-height: 19px"><b>LOAD on pages 1–3 = sends.</b> Hold LOAD and turn POSITION, SIZE, DENSITY or TEXTURE: '
@@ -705,7 +705,7 @@ flash = ('<div style="display: flex; flex-direction: column"><div style="border-
     fstep(1, 'Cable from a phone or computer to <b>IN L</b>; no Bluetooth, no EQ, notifications off. Play the WAV file itself, not a copy from a chat app.'),
     fstep(2, '<b>Set the level:</b> hold <b>MODE</b> at power-on and play the WAV. Turn the volume for <b>green, green, orange</b>, no red. Power off.', [G, G, O, None]),
     fstep(3, 'Hold <b>FREEZE</b> at power-on. The FREEZE light blinks: waiting (no level shown until data arrives).'),
-    fstep(4, 'Play <b>Rain v0.1-beta6 firmware.wav</b> (2 min) from the start, same volume.', [G, G, O, None]),
+    fstep(4, 'Play <b>Rain v0.1-beta7 firmware.wav</b> (2 min) from the start, same volume.', [G, G, O, None]),
     fstep(5, 'The module restarts by itself: a <b>red fill, then green flashes</b> = Rain is in.', [G, G, G, G]),
     fstep('!', 'Four <b>red</b> blinks = a packet was lost (level, noise or a glitch). Press FREEZE, check the level, play again from the start.', [R, R, R, R], bad=True),
 ]))
