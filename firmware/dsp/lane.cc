@@ -19,6 +19,12 @@ using namespace poly4;
 // the DX7 well below where the held engines drive it.
 const float kDxTrimDb = 13.59f - 18.0f;
 const float kDxPostFilterGain = 7.9433f;  // +18 dB
+// The held engines (strings, organ, choir, FM): one voice per lane drives
+// the filter's input saturator harder than Overcast's four-voice chords did
+// (up to 1% distortion on loud notes, beta 1-5). 6 dB of their level moves
+// after the filter: the same sound and level, a quarter of the distortion.
+const float kHeldTrimDb = -6.0206f;
+const float kHeldPostFilterGain = 2.0f;
 const float kCutoffMin = 250.0f;
 const float kCutoffMax = 14400.0f;
 
@@ -131,7 +137,7 @@ float Lane::TrimDb(const LaneSoundParams& p) const {
   const float (*t)[9] = kEngineTrimDb[sound_];  // SOUND_STRINGS.. = ENGINE_*
   float a = t[yi][xi] + (t[yi][xi + 1] - t[yi][xi]) * xf;
   float b = t[yi + 1][xi] + (t[yi + 1][xi + 1] - t[yi + 1][xi]) * xf;
-  return a + (b - a) * yf;
+  return a + (b - a) * yf + kHeldTrimDb;
 }
 
 bool Lane::Shed() {
@@ -287,7 +293,7 @@ void Lane::Render(const LaneSoundParams& p, StereoFrame* out, size_t size) {
   float pre_end = trim_target * fade_;
   float pre_step = (pre_end - pre) * inverse_size;
   trim_ = trim_target;
-  float post_target = dx ? kDxPostFilterGain : 1.0f;
+  float post_target = dx ? kDxPostFilterGain : kHeldPostFilterGain;
   float post = post_gain_;
   float post_step = (post_target - post_gain_) * inverse_size;
   post_gain_ = post_target;

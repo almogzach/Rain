@@ -6,6 +6,7 @@
 #include "rain/controls.h"
 #include "rain/dsp/rain_processor.h"
 #include "rain/generator.h"
+#include "rain/presets.h"
 #include "rain/state.h"
 
 using namespace rain;
@@ -56,12 +57,21 @@ extern "C" void bench_init() {
 // every lane each `every` blocks (both voices of every lane keep sounding);
 // timbre: 0..255; extra: bits 0..7 character, bit 8 heavy FX (ensemble
 // chorus, wow, tape, DJ filter, reverse delay), bit 9 = generator only
-// (no forced notes: the generator plays the factory patterns, densities up).
+// (no forced notes: the generator plays the factory patterns, densities up),
+// bit 10 = factory preset `sound` as it is (every > 0: plus a forced note on
+// every lane each `every` blocks, with the preset's sounds and effects).
+static void RunBlocks(int every, int blocks, bool generator_only);
+
 extern "C" void bench_run(int sound, int every, int timbre, int blocks,
                           int extra) {
   float character = static_cast<float>(extra & 255) / 255.0f;
   bool heavy = (extra >> 8) & 1;
   bool generator_only = (extra >> 9) & 1;
+  if ((extra >> 10) & 1) {
+    FactoryPreset(sound, &state);
+    RunBlocks(every, blocks, every == 0);
+    return;
+  }
   // Every scenario starts from the factory globals (effects as shipped).
   State defaults;
   DefaultState(&defaults);
@@ -94,6 +104,10 @@ extern "C" void bench_run(int sound, int every, int timbre, int blocks,
   } else {
     state.reverse = false;
   }
+  RunBlocks(every, blocks, generator_only);
+}
+
+static void RunBlocks(int every, int blocks, bool generator_only) {
   for (int b = 0; b < blocks; ++b) {
     controls.Process(raw);
     NoteEvent events[kNumLanes];

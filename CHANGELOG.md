@@ -1,5 +1,41 @@
 # Changelog
 
+## v0.1 beta 7
+
+- **TAPE saturates only when you push it.** Below a threshold the tape stage is now completely clean and at the same level at every setting; above it the sound bends softly into saturation. The threshold falls as you turn TAPE up: -6 dBFS just past zero, -12 dBFS at noon, -18 dBFS fully right, so the left half adds warmth (head loss, a little hiss) and only touches the loudest peaks, and the right half saturates more and more. Overcast's tape (used up to beta 6) had no clean zone and turned quiet sounds up by up to 6 dB.
+- **The presets have their tape back** (Kyoto, Berlin, Desert, Reverse Dreams; Lo-fi Sunday at 0.3 instead of 0.6): warmth without saturation, 59-67 dB signal-to-distortion, all at -29.6 LUFS.
+- A correction to beta 6: its distortion figures counted the old tape's level boost as distortion. Level-matched, beta 5's tape presets measured 37-53 dB; Lo-fi Sunday's TAPE 0.6 really did saturate (28 dB at its peaks). `test/preset_check.py` now matches levels before measuring.
+- Update WAVs: in the input simulation, beta 7's WAV decodes from about -30 to +6 dBFS. Louder than that, the input clips (the level meter's red light) and an update may fail.
+
+## v0.1 beta 6
+
+- **Cleaner presets.** Kyoto, Berlin, Desert, Reverse Dreams and Lo-fi Sunday had the master TAPE up, and the tape stage saturates by design: 12-34 dB signal-to-distortion (Lo-fi Sunday worst). TAPE is now off in every preset; every preset measures 59-68 dB (`test/preset_check.py`). Berlin's bass is now DX7 BASS 1 and Lo-fi Sunday's BILL BASS (the old ones needed a harsh brightness to be heard); levels re-matched (-29.6 LUFS).
+- **Cleaner held engines** (strings, organ, choir, FM): 6 dB of their level moved after the lane filter, so its input saturator works a quarter as hard. Same sound and level.
+- **Level meter for updates:** hold MODE at power-on, play the update WAV: the lights show the level at IN exactly as the update screen does (green, green, orange, red). Set it to green-green-orange, power off, then flash. The update screen itself (the stock bootloader) only shows its meter once data arrives, so it can't help you set the level. LOAD in this mode: the CPU meter.
+- `test/flash_sweep.py`: an update WAV through a model of the input into the real decoder, across levels and lossy copies.
+
+## v0.1 beta 5
+
+- **Fixed: saving and loading presets did nothing on the module** (betas 1–4). The main loop read the panel's requests once and never again, so FREEZE + LOAD, preset loads and the V/OCT calibration save were ignored. `test/main_loop_check.py` now checks every build for this.
+- **Fixed: a 1 ms blip after power-on and after a preset change:** the delay and chorus started dry for their first block, so the audio input (if sent to them) passed through their returns, on into the reverb.
+- New test: every source (lanes 1–4, input) into every effect alone, nothing leaking into effects it is not sent to, LOAD + knob on each page moving its own send, sends kept by saves and presets.
+
+## v0.1 beta 4
+
+- **Eight presets.** Hold FREEZE and turn POSITION to browse them (the light: green 1–4, orange 5–8); let go of FREEZE to load. Turning back to where you started cancels.
+- **Saving goes into a preset:** FREEZE + LOAD saves into the browsed preset (or the current one). Holding both 3 s brings that slot back to its factory preset (the lights fill red).
+- **Eight factory presets,** each with its own scale, tempo, loop, sounds and routing: Rain (the beta 1–3 factory sound), Kyoto, Glass Cathedral, Berlin, Desert, Reverse Dreams, Chamber, Lo-fi Sunday. All at the same loudness.
+- A preset change fades out, starts the lanes and effects clean and opens with the preset's own phrase.
+- FREEZE held 1 s now switches the reverse delay when you let go.
+- Beta 1–3 saves are not carried over: the slots start as the factory presets.
+
+## v0.1 beta 3
+
+- **Chorus and reverb sends per lane,** like the delay's: on the chorus and reverb pages, hold LOAD and turn POSITION, SIZE, DENSITY or TEXTURE for lanes 1–4, BLEND for the audio input. The lights show the sends while LOAD is held.
+- **Each effect page's BLEND is now its return level.** A lane's dry sound always stays; a lane with no sends is completely dry.
+- **Echoes take the effects of the lanes that made them** (a lane in delay but not in reverb gets dry echoes).
+- The factory sound is unchanged. Beta 1–2 saves load with every lane in chorus and reverb and the same effect balance.
+
 ## v0.1 beta 2
 
 - **Delay sends per lane:** the delay works on the lanes you send to it. On delay page 1, hold LOAD and turn POSITION, SIZE, DENSITY or TEXTURE for lanes 1–4, BLEND for the audio input. While LOAD is held the lights show the sends. Chorus, reverb and master still work on everything.

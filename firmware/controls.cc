@@ -51,6 +51,7 @@ void Controls::Init(CalibrationData* calibration, State* state,
   CONSTRAIN(root_at_noon_, 0, 60);
   root_ = static_cast<float>(root_at_noon_);
   layer_key_ = -1;
+  reanchor_ = false;
   layer_ = LAYER_LANE;
   for (int k = 0; k < kNumKnobs; ++k) {
     previous_knob_[k] = -1.0f;
@@ -60,6 +61,10 @@ void Controls::Init(CalibrationData* calibration, State* state,
   knob_travel_ = 0.0f;
   last_stepped_param_ = -1;
   last_stepped_at_ = 0;
+  browse_active_ = false;
+  browse_value_ = 0.0f;
+  browse_slot_ = state_->preset;
+  browse_travel_ = 0.0f;
   for (int i = 0; i < STEP_LAST; ++i) step_[i] = -1;
   cv_lock_ = cv_density_ = cv_range_ = 0.0f;
   previous_trigger_ = false;
@@ -143,10 +148,25 @@ void Controls::ProcessKnobs() {
       layer = state_->load_held ? LAYER_GENERATOR_SHIFT : LAYER_GENERATOR;
       break;
     default:
-      // The delay page has a LOAD layer: the delay sends.
-      layer = (state_->load_held && (state_->fx_page & 3) == 0)
-          ? LAYER_DELAY_SENDS : LAYER_FX_1 + (state_->fx_page & 3);
+      // The delay, chorus and reverb pages have a LOAD layer: their sends.
+      if (state_->load_held && (state_->fx_page & 3) < 3) {
+        layer = LAYER_DELAY_SENDS + (state_->fx_page & 3);
+      } else {
+        layer = LAYER_FX_1 + (state_->fx_page & 3);
+      }
       break;
+  }
+  if (reanchor_) {
+    reanchor_ = false;
+    layer_key_ = -1;
+  }
+  if (state_->freeze_held && !browse_active_) {
+    browse_active_ = true;
+    browse_slot_ = state_->preset & 7;
+    browse_value_ = StepValue(browse_slot_, kNumSlots);
+    browse_travel_ = 0.0f;
+  } else if (!state_->freeze_held) {
+    browse_active_ = false;
   }
   int key = layer * kNumLanes + (state_->lane_index & 3);
   if (key != layer_key_) {
@@ -181,6 +201,26 @@ void Controls::ProcessKnobs() {
     previous_knob_[k] = tracked;
     moved_at_[k] = clock_;
     knob_travel_ += fabsf(tracked - before);
+
+    if (k == KNOB_POSITION && browse_active_) {
+      // Browsing the presets: relative from the current slot, reaching the
+      // first and last slots with the knob's ends. The parameter stays put
+      // and takes the knob over relatively afterwards (no jump).
+      float v = browse_value_;
+      float delta = tracked - before;
+      if (delta > 0.0f) {
+        float room = 1.0f - before;
+        v = room > 0.001f ? v + delta * (1.0f - v) / room : 1.0f;
+      } else {
+        v = before > 0.001f ? v + delta * v / before : 0.0f;
+      }
+      CONSTRAIN(v, 0.0f, 1.0f);
+      browse_value_ = v;
+      browse_slot_ = Quantize(v, kNumSlots, browse_slot_, kStepHysteresis);
+      browse_travel_ += fabsf(delta);
+      caught_[k] = false;
+      continue;
+    }
 
     int param = LayerParam(layer_, k);
     float* value = ParamPtr(state_, param);
@@ -272,6 +312,8 @@ void Controls::BuildParams() {
     int sound = Stepped(STEP_LANE + 3 * l + 2, v[LANE_SOUND], SOUND_LAST);
 
     processor_.delay_send[l] = s.global[G_DELAY_SEND_1 + l];
+    processor_.chorus_send[l] = s.global[G_CHORUS_SEND_1 + l];
+    processor_.reverb_send[l] = s.global[G_REVERB_SEND_1 + l];
     LaneSoundParams& lp = processor_.lane[l];
     lp.sound = sound;
     lp.timbre = v[LANE_TIMBRE];
@@ -325,6 +367,8 @@ void Controls::BuildParams() {
   processor_.master.tape = gv[G_TAPE];
   processor_.global_mix = gv[G_GLOBAL_MIX];
   processor_.delay_send_input = gv[G_DELAY_SEND_INPUT];
+  processor_.chorus_send_input = gv[G_CHORUS_SEND_INPUT];
+  processor_.reverb_send_input = gv[G_REVERB_SEND_INPUT];
   processor_.freeze = s.freeze;
 }
 

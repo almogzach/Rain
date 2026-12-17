@@ -34,7 +34,21 @@ SCENARIOS = [
 ]
 
 
+# Factory presets: as programmed, then with a note forced on every lane every
+# 20 ms (their sounds and effects, all four lanes busy).
+PRESETS = []
+for n, name in enumerate(['Rain', 'Kyoto', 'Glass Cathedral', 'Berlin', 'Desert',
+                          'Reverse Dreams', 'Chamber', 'Lo-fi Sunday']):
+  PRESETS.append(('preset %d %s' % (n + 1, name), (n, 0, 0, 0x400)))
+  PRESETS.append(('preset %d %s, every lane every 20 ms' % (n + 1, name), (n, 20, 0, 0x400)))
+
+
 def main():
+  global SCENARIOS
+  if '--presets' in sys.argv:
+    SCENARIOS = PRESETS
+  elif '--all' in sys.argv:
+    SCENARIOS = SCENARIOS + PRESETS
   sym = est.symbols()
   uc = est.load()
   model = est.Model()

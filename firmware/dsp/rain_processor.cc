@@ -38,26 +38,62 @@ void Processor::Init(uint8_t* delay_buffer, size_t delay_buffer_size,
                      float* chorus_buffer, float* lane_buffers) {
   InitSineTable();
   dx_algorithms.Init();
-  for (int l = 0; l < kNumLanes; ++l) {
-    lane_[l].Init(lane_buffers + l * kLaneBufferSize, &dx_algorithms);
-  }
-  chorus_.Init(chorus_buffer);
-  delay_.Init(delay_buffer, delay_buffer_size);
-  reverb_.Init(reverb_buffer, predelay_buffer);
+  delay_buffer_ = delay_buffer;
+  delay_buffer_size_ = delay_buffer_size;
+  reverb_buffer_ = reverb_buffer;
+  predelay_buffer_ = predelay_buffer;
+  chorus_buffer_ = chorus_buffer;
+  lane_buffers_ = lane_buffers;
+  Reset();
   master_.Init();
   mute_ = false;
   mute_gain_ = 0.0f;
+  mute_time_ = 0.004f;
+  reset_ = false;
   load_ = 0.0f;
   shed_cooldown_ = 0;
   shed_count_ = 0;
-  reverb_mix_ = 0.0f;
-  delay_return_ = 0.0f;
   global_mix_ = 1.0f;
   peak_ = 0.0f;
 }
 
+void Processor::Reset() {
+  for (int l = 0; l < kNumLanes; ++l) {
+    lane_[l].Init(lane_buffers_ + l * kLaneBufferSize, &dx_algorithms);
+  }
+  chorus_.Init(chorus_buffer_);
+  delay_.Init(delay_buffer_, delay_buffer_size_);
+  reverb_.Init(reverb_buffer_, predelay_buffer_);
+  delay_return_ = 0.0f;
+  chorus_return_ = 0.0f;
+  reverb_return_ = 0.0f;
+  // No routing for echoes and chorus until something has been sent.
+  echo_to_chorus_ = 0.0f;
+  echo_to_reverb_ = 0.0f;
+  chorus_to_reverb_ = 0.0f;
+  // Overcast's delay and chorus start fully dry and ramp to their mix over
+  // their first block: here they always run fully wet, so settle them on
+  // one silent block, or the first block after a reset (power-on, a preset
+  // change) lets its send bus through dry, into the returns.
+  for (size_t n = 0; n < kBlockSize; ++n) {
+    delay_bus_[n].l = delay_bus_[n].r = 0.0f;
+    chorus_bus_[n].l = chorus_bus_[n].r = 0.0f;
+  }
+  DelayParams settle_delay = { 8000.0f, 0.0f, 0.0f, 1.0f, 0.5f, false, false };
+  delay_.Process(settle_delay, delay_bus_, kBlockSize);
+  ChorusParams settle_chorus = { 0.0f, 0.0f, 0.5f, 0, 1.0f };
+  chorus_.Process(settle_chorus, chorus_bus_, kBlockSize);
+  for (int i = 0; i <= kNumLanes; ++i) {
+    delay_energy_[i] = chorus_energy_[i] = 0.0f;
+  }
+}
+
 void Processor::Process(const ProcessorParams& p, const ShortFrame* input,
                         ShortFrame* output, size_t size, float output_level) {
+  if (reset_) {
+    reset_ = false;
+    Reset();
+  }
   // 0. CPU governor: past kShedLoad, the quietest lane fades out.
   if (shed_cooldown_ > 0) --shed_cooldown_;
   if (load_ > kShedLoad && shed_cooldown_ == 0) {
@@ -77,87 +113,187 @@ void Processor::Process(const ProcessorParams& p, const ShortFrame* input,
   }
 
   // 1. Lanes (each with its own filter and envelopes) and the audio input,
-  // into the main bus and, as much as each one sends, the delay bus.
+  // into the dry bus and, as much as each one sends, the effect buses. A
+  // lane with no sends (or silent) renders straight into the dry bus; the
+  // others render alone, then one pass per sample mixes them into all four
+  // buses (sums kept in registers, each bus written once).
   const float kInputScale = 1.0f / 32768.0f;
-  for (size_t n = 0; n < size; ++n) {
-    buffer_[n].l = buffer_[n].r = 0.0f;
-    delay_bus_[n].l = delay_bus_[n].r = 0.0f;
-  }
-  for (int l = 0; l < kNumLanes; ++l) {
-    float send = p.delay_send[l];
-    CONSTRAIN(send, 0.0f, 1.0f);
-    if (send <= 0.0f) {
+  for (size_t n = 0; n < size; ++n) buffer_[n].l = buffer_[n].r = 0.0f;
+  // Where the echoes and the chorus go next: averages of the later sends,
+  // weighted by how much each lane (and the input) has been putting into the
+  // delay lately (~0.5 s), into the chorus (~20 ms). A lane's loudness is its
+  // envelope, squared.
+  const float kDelayEnergyCoefficient = 0.002f;
+  const float kChorusEnergyCoefficient = 0.05f;
+  float inverse_size = 1.0f / static_cast<float>(size);
+  float send_d[kNumLanes + 1], send_c[kNumLanes + 1], send_r[kNumLanes + 1];
+  const StereoFrame* mixed[kNumLanes];
+  float gain_d[kNumLanes], gain_c[kNumLanes], gain_r[kNumLanes];
+  int num_mixed = 0;
+  for (int l = 0; l <= kNumLanes; ++l) {
+    float d = l < kNumLanes ? p.delay_send[l] : p.delay_send_input;
+    float c = l < kNumLanes ? p.chorus_send[l] : p.chorus_send_input;
+    float r = l < kNumLanes ? p.reverb_send[l] : p.reverb_send_input;
+    CONSTRAIN(d, 0.0f, 1.0f);
+    CONSTRAIN(c, 0.0f, 1.0f);
+    CONSTRAIN(r, 0.0f, 1.0f);
+    send_d[l] = d;
+    send_c[l] = c;
+    send_r[l] = r;
+    if (l == kNumLanes) break;
+    if ((d <= 0.0f && c <= 0.0f && r <= 0.0f) || lane_[l].Idle()) {
+      // Render still switches the sound when asked.
       lane_[l].Render(p.lane[l], buffer_, size);
-      continue;
-    }
-    for (size_t n = 0; n < size; ++n) lane_out_[n].l = lane_out_[n].r = 0.0f;
-    lane_[l].Render(p.lane[l], lane_out_, size);
-    for (size_t n = 0; n < size; ++n) {
-      buffer_[n].l += lane_out_[n].l;
-      buffer_[n].r += lane_out_[n].r;
-      delay_bus_[n].l += lane_out_[n].l * send;
-      delay_bus_[n].r += lane_out_[n].r * send;
+    } else {
+      StereoFrame* out = lane_out_[l];
+      for (size_t n = 0; n < size; ++n) out[n].l = out[n].r = 0.0f;
+      lane_[l].Render(p.lane[l], out, size);
+      mixed[num_mixed] = out;
+      gain_d[num_mixed] = d * kLanesGain;
+      gain_c[num_mixed] = c * kLanesGain;
+      gain_r[num_mixed] = r * kLanesGain;
+      ++num_mixed;
     }
   }
-  float input_send = p.delay_send_input;
-  CONSTRAIN(input_send, 0.0f, 1.0f);
+  float in_d = send_d[kNumLanes], in_c = send_c[kNumLanes], in_r = send_r[kNumLanes];
+  float input_energy = 0.0f;
   for (size_t n = 0; n < size; ++n) {
-    float in_l = static_cast<float>(input[n].l) * kInputScale;
-    float in_r = static_cast<float>(input[n].r) * kInputScale;
-    buffer_[n].l = buffer_[n].l * kLanesGain + in_l;
-    buffer_[n].r = buffer_[n].r * kLanesGain + in_r;
-    delay_bus_[n].l = delay_bus_[n].l * kLanesGain + in_l * input_send;
-    delay_bus_[n].r = delay_bus_[n].r * kLanesGain + in_r * input_send;
+    float a = static_cast<float>(input[n].l) * kInputScale;
+    float b = static_cast<float>(input[n].r) * kInputScale;
+    input_energy += a * a + b * b;
+    float dry_l = buffer_[n].l, dry_r = buffer_[n].r;
+    float del_l = a * in_d, del_r = b * in_d;
+    float cho_l = a * in_c, cho_r = b * in_c;
+    float rev_l = a * in_r, rev_r = b * in_r;
+    for (int k = 0; k < num_mixed; ++k) {
+      float x = mixed[k][n].l;
+      float y = mixed[k][n].r;
+      dry_l += x;
+      dry_r += y;
+      del_l += x * gain_d[k];
+      del_r += y * gain_d[k];
+      cho_l += x * gain_c[k];
+      cho_r += y * gain_c[k];
+      rev_l += x * gain_r[k];
+      rev_r += y * gain_r[k];
+    }
+    buffer_[n].l = dry_l * kLanesGain + a;
+    buffer_[n].r = dry_r * kLanesGain + b;
+    delay_bus_[n].l = del_l;
+    delay_bus_[n].r = del_r;
+    chorus_bus_[n].l = cho_l;
+    chorus_bus_[n].r = cho_r;
+    reverb_bus_[n].l = rev_l;
+    reverb_bus_[n].r = rev_r;
   }
-  for (size_t n = 0; n < size; ++n) dry_[n] = buffer_[n];
+  input_energy *= inverse_size;
+  float d_sum = 0.0f, dc_sum = 0.0f, dr_sum = 0.0f;
+  float c_sum = 0.0f, cr_sum = 0.0f;
+  for (int l = 0; l <= kNumLanes; ++l) {
+    float energy = input_energy;
+    if (l < kNumLanes) {
+      float e = lane_[l].level() * kLanesGain;
+      energy = e * e;
+    }
+    delay_energy_[l] += (send_d[l] * energy - delay_energy_[l]) * kDelayEnergyCoefficient;
+    chorus_energy_[l] += (send_c[l] * energy - chorus_energy_[l]) * kChorusEnergyCoefficient;
+    d_sum += delay_energy_[l];
+    dc_sum += delay_energy_[l] * send_c[l];
+    dr_sum += delay_energy_[l] * send_r[l];
+    c_sum += chorus_energy_[l];
+    cr_sum += chorus_energy_[l] * send_r[l];
+  }
+  // With nothing sent lately, a ringing tail keeps the routing it had.
+  const float kSilent = 1e-12f;
+  float echo_to_chorus_end = d_sum > kSilent ? dc_sum / d_sum : echo_to_chorus_;
+  float echo_to_reverb_end = d_sum > kSilent ? dr_sum / d_sum : echo_to_reverb_;
+  float chorus_to_reverb_end = c_sum > kSilent ? cr_sum / c_sum : chorus_to_reverb_;
+  float e2c = echo_to_chorus_;
+  float e2r = echo_to_reverb_;
+  float c2r = chorus_to_reverb_;
+  float e2c_step = (echo_to_chorus_end - e2c) * inverse_size;
+  float e2r_step = (echo_to_reverb_end - e2r) * inverse_size;
+  float c2r_step = (chorus_to_reverb_end - c2r) * inverse_size;
+  echo_to_chorus_ = echo_to_chorus_end;
+  echo_to_reverb_ = echo_to_reverb_end;
+  chorus_to_reverb_ = chorus_to_reverb_end;
 
-  // 2. Delay, as a send: Overcast's tape delay, fully wet, on the delay bus;
-  // the echoes return at the DELAY page's BLEND (equal-power wet gain: the
-  // same echo level as Overcast's mix knob, the dry lanes untouched).
+  // 2. Delay: Overcast's tape delay, fully wet, on the delay bus. The echoes
+  // return at the DELAY page's BLEND (equal-power wet gain: the same echo
+  // level as Overcast's mix knob), and go on into the chorus and reverb
+  // buses as much as the lanes that made them do.
   DelayParams delay = p.delay;
   delay.freeze = p.freeze;
   delay.mix = 1.0f;
   delay_.Process(delay, delay_bus_, size);
   float unused, return_end;
   EqualPower(p.delay.mix, &unused, &return_end);
-  float return_gain = delay_return_;
-  float inverse_size = 1.0f / static_cast<float>(size);
-  float return_step = (return_end - delay_return_) * inverse_size;
+  float gain = delay_return_;
+  float step = (return_end - gain) * inverse_size;
   delay_return_ = return_end;
   for (size_t n = 0; n < size; ++n) {
-    return_gain += return_step;
-    buffer_[n].l += delay_bus_[n].l * return_gain;
-    buffer_[n].r += delay_bus_[n].r * return_gain;
+    gain += step;
+    e2c += e2c_step;
+    e2r += e2r_step;
+    float a = delay_bus_[n].l * gain;
+    float b = delay_bus_[n].r * gain;
+    returns_[n].l = a;
+    returns_[n].r = b;
+    chorus_bus_[n].l += a * e2c;
+    chorus_bus_[n].r += b * e2c;
+    reverb_bus_[n].l += a * e2r;
+    reverb_bus_[n].r += b * e2r;
   }
 
-  // 3. Chorus (every lane, and the echoes).
-  chorus_.Process(p.chorus, buffer_, size);
+  // 3. Chorus: Overcast's chorus, fully wet, on the chorus bus; returns at
+  // the CHORUS page's BLEND, and on into the reverb bus. Skipped (as Overcast
+  // does) while its return is off.
+  EqualPower(p.chorus.mix, &unused, &return_end);
+  if (return_end > 0.0f || chorus_return_ > 0.0f) {
+    ChorusParams chorus = p.chorus;
+    chorus.mix = 1.0f;
+    chorus_.Process(chorus, chorus_bus_, size);
+    gain = chorus_return_;
+    step = (return_end - gain) * inverse_size;
+    for (size_t n = 0; n < size; ++n) {
+      gain += step;
+      c2r += c2r_step;
+      float a = chorus_bus_[n].l * gain;
+      float b = chorus_bus_[n].r * gain;
+      returns_[n].l += a;
+      returns_[n].r += b;
+      reverb_bus_[n].l += a * c2r;
+      reverb_bus_[n].r += b * c2r;
+    }
+  }
+  chorus_return_ = return_end;
 
-  // 4. Plate reverb (wet only), equal-power crossfade.
+  // 4. Plate reverb, wet only, on the reverb bus; returns at the REVERB
+  // page's BLEND.
   ReverbParams reverb = p.reverb;
   reverb.freeze = p.freeze;
-  reverb_.Process(reverb, buffer_, wet_, size);
-  float dry_gain, wet_gain, dry_end, wet_end;
-  EqualPower(reverb_mix_, &dry_gain, &wet_gain);
-  EqualPower(p.reverb_mix, &dry_end, &wet_end);
-  float dry_step = (dry_end - dry_gain) * inverse_size;
-  float wet_step = (wet_end - wet_gain) * inverse_size;
-  reverb_mix_ = p.reverb_mix;
+  reverb_.Process(reverb, reverb_bus_, wet_, size);
+  EqualPower(p.reverb_mix, &unused, &return_end);
+  gain = reverb_return_;
+  step = (return_end - gain) * inverse_size;
+  reverb_return_ = return_end;
   for (size_t n = 0; n < size; ++n) {
-    dry_gain += dry_step;
-    wet_gain += wet_step;
-    buffer_[n].l = buffer_[n].l * dry_gain + wet_[n].l * wet_gain;
-    buffer_[n].r = buffer_[n].r * dry_gain + wet_[n].r * wet_gain;
+    gain += step;
+    returns_[n].l += wet_[n].l * gain;
+    returns_[n].r += wet_[n].r * gain;
   }
 
-  // 5. Global dry/wet: the dry lanes against the whole effects chain.
+  // 5. Global dry/wet: the dry lanes, plus every return scaled by it. The
+  // trim keeps the factory sound at beta 2's level (there, the chorus and
+  // reverb crossfades took the dry lanes down to 0.768).
+  const float kSendMixTrim = 0.768f;
   float global = global_mix_;
   float global_step = (p.global_mix - global_mix_) * inverse_size;
   global_mix_ = p.global_mix;
   for (size_t n = 0; n < size; ++n) {
     global += global_step;
-    buffer_[n].l = dry_[n].l + (buffer_[n].l - dry_[n].l) * global;
-    buffer_[n].r = dry_[n].r + (buffer_[n].r - dry_[n].r) * global;
+    buffer_[n].l = (buffer_[n].l + returns_[n].l * global) * kSendMixTrim;
+    buffer_[n].r = (buffer_[n].r + returns_[n].r * global) * kSendMixTrim;
   }
 
   // 6. Master: width, volume, tape, DJ filter, limiter.
@@ -166,7 +302,7 @@ void Processor::Process(const ProcessorParams& p, const ShortFrame* input,
   // 7. Mute ramp (flash writes), level meter, output.
   float level = output_level * 32767.0f;
   float mute_target = mute_ ? 0.0f : 1.0f;
-  const float kMuteStep = 1.0f / (0.004f * kSampleRate);
+  const float kMuteStep = 1.0f / (mute_time_ * kSampleRate);
   float peak = peak_ * 0.995f;
   for (size_t n = 0; n < size; ++n) {
     if (mute_gain_ < mute_target) {

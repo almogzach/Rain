@@ -13,10 +13,10 @@
 #include "stmlib/stmlib.h"
 
 #include "poly4/dsp/chorus.h"
-#include "poly4/dsp/master.h"
 #include "poly4/dsp/plate_reverb.h"
 #include "poly4/dsp/tape_delay.h"
 #include "rain/dsp/lane.h"
+#include "rain/dsp/rain_master.h"
 #include "rain/generator.h"
 
 namespace rain {
@@ -28,15 +28,19 @@ struct ShortFrame {
 
 struct ProcessorParams {
   LaneSoundParams lane[kNumLanes];
-  // How much of each lane, and of the audio input, goes into the delay.
+  // How much of each lane, and of the audio input, goes into each effect.
   float delay_send[kNumLanes];
   float delay_send_input;
-  poly4::ChorusParams chorus;
-  poly4::DelayParams delay;
+  float chorus_send[kNumLanes];
+  float chorus_send_input;
+  float reverb_send[kNumLanes];
+  float reverb_send_input;
+  poly4::ChorusParams chorus;  // .mix: the chorus return level
+  poly4::DelayParams delay;    // .mix: the echo return level
   poly4::ReverbParams reverb;
-  float reverb_mix;
+  float reverb_mix;            // the reverb return level
   float global_mix;
-  poly4::MasterParams master;
+  MasterParams master;
   bool freeze;
 };
 
@@ -64,6 +68,12 @@ class Processor {
                ShortFrame* output, size_t size, float output_level);
 
   inline void set_mute(bool mute) { mute_ = mute; }
+  // Mute ramp: 4 ms normally; a preset change fades out over longer.
+  inline void set_mute_time(float seconds) { mute_time_ = seconds; }
+  // At the next block: every lane silent, the delay, chorus and reverb
+  // emptied (a preset starts clean). Safe from the main loop while muted.
+  inline void RequestReset() { reset_ = true; }
+  inline bool reset_pending() const { return reset_; }
   // CPU load of the last block (0..1), from the cycle counter.
   inline void set_load(float load) { load_ = load; }
   inline uint32_t shed_count() const { return shed_count_; }
@@ -76,22 +86,47 @@ class Processor {
   poly4::Chorus chorus_;
   poly4::TapeDelay delay_;
   poly4::PlateReverb reverb_;
-  poly4::Master master_;
-  bool mute_;
+  Master master_;
+  void Reset();
+
+  // Set by the main loop, read by the audio interrupt.
+  volatile bool mute_;
   float mute_gain_;
+  volatile float mute_time_;
+  volatile bool reset_;
+  uint8_t* delay_buffer_;
+  size_t delay_buffer_size_;
+  int16_t* reverb_buffer_;
+  int16_t* predelay_buffer_;
+  float* chorus_buffer_;
+  float* lane_buffers_;
   float load_;
   int32_t shed_cooldown_;
   uint32_t shed_count_;
-  float reverb_mix_;
   float global_mix_;
   float peak_;
 
-  StereoFrame buffer_[kBlockSize];
-  StereoFrame lane_out_[kBlockSize];
+  // Effects as sends: each has its bus (what the lanes send) and a return
+  // gain (its BLEND, equal-power wet curve), ramped across the block.
+  StereoFrame buffer_[kBlockSize];   // dry lanes + input, then the mix
+  StereoFrame lane_out_[kNumLanes][kBlockSize];  // lanes that send
   StereoFrame delay_bus_[kBlockSize];
-  float delay_return_;
-  StereoFrame dry_[kBlockSize];
+  StereoFrame chorus_bus_[kBlockSize];
+  StereoFrame reverb_bus_[kBlockSize];
   StereoFrame wet_[kBlockSize];
+  StereoFrame returns_[kBlockSize];  // echoes + chorus + reverb
+  float delay_return_;
+  float chorus_return_;
+  float reverb_return_;
+  // Echoes (and the chorus) go on into the later effects as much as the
+  // lanes that made them send there: an average of those sends, weighted by
+  // how much each lane (and the input) has put into the delay lately (about
+  // 0.5 s) or into the chorus (about 20 ms). Ramped across the block.
+  float delay_energy_[kNumLanes + 1];
+  float chorus_energy_[kNumLanes + 1];
+  float echo_to_chorus_;
+  float echo_to_reverb_;
+  float chorus_to_reverb_;
 
   DISALLOW_COPY_AND_ASSIGN(Processor);
 };

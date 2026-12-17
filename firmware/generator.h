@@ -61,12 +61,21 @@ const int32_t kMinGateBlocks = 12;
 // Default stereo position of each lane.
 const float kLanePan[kNumLanes] = { -0.35f, 0.35f, -0.15f, 0.2f };
 
+const uint32_t kDefaultSeed = 0x9e3779b9u;  // preset 1's
+
 class Generator {
  public:
   Generator() { }
   ~Generator() { }
 
-  void Init();
+  void Init(uint32_t seed = kDefaultSeed);
+
+  // A preset was loaded: at the next block, the loops are drawn again from
+  // the preset's seed (the clock keeps running). Safe from the main loop.
+  inline void RequestReseed(uint32_t seed) {
+    reseed_value_ = seed;
+    reseed_ = true;
+  }
 
   // One block: advances the clock, returns the note-ons of this block.
   void Process(const GeneratorParams& p, NoteEvent* events);
@@ -110,12 +119,15 @@ class Generator {
     return static_cast<float>(Next() >> 8) * (1.0f / 16777216.0f);
   }
 
+  void Reseed(uint32_t seed);
   void UpdateClock(const GeneratorParams& p);
   Entry Draw(int lane, uint32_t step, const GeneratorParams& p);
   void MakeNote(int lane, const Entry& e, const GeneratorParams& p,
                 float step_ms, NoteEvent* event);
 
   uint32_t rng_;
+  volatile bool reseed_;
+  volatile uint32_t reseed_value_;
 
   // Clock: an integer tick count plus the phase within the tick.
   bool external_;

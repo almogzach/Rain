@@ -1,15 +1,15 @@
 # Rain for Clouds — design and panel reference
 
-Replacement firmware for the original Mutable Instruments Clouds (18HP). A Marbles-style random generator plays four lanes of Overcast's sounds: Strings, Organ, Choir, FM, and the DX7 engine with its five banks. The output goes through Overcast's chorus, delay, plate reverb and master section. Clouds has no CV or gate outputs, so Rain plays its own sounds: random pulses and notes in a scale, clocked from TRIG or by an internal tempo.
+Replacement firmware for the original Mutable Instruments Clouds (18HP). A Marbles-style random generator plays four lanes of Overcast's sounds: Strings, Organ, Choir, FM, and the DX7 engine with its five banks. Each lane can be sent to Overcast's delay, chorus and plate reverb, and everything goes through the master section. Clouds has no CV or gate outputs, so Rain plays its own sounds: random pulses and notes in a scale, clocked from TRIG or by an internal tempo.
 
 It is a sibling of [Overcast](https://github.com/almogzach/overcast) and reuses its engines, effects, flash layout and tools unchanged (the `overcast` submodule, linked as `poly4` in the build tree).
 
 ## Flashing
 
-Same as Overcast: hold FREEZE while powering on, then play `Rain v0.1-beta2 firmware.wav` into IN L.
+Same as Overcast: hold FREEZE while powering on, then play `Rain v0.1-beta7 firmware.wav` into IN L. Set the level first with the level meter (power-on + MODE, below): green, green, orange, never red. In the input simulation (`test/flash_sweep.py`) the WAV decodes from about -30 to +6 dBFS; above 0 dBFS the input clips and an update may fail.
 
 - Calibration (sector 1) is shared with stock Clouds and Overcast.
-- Overcast's saved sounds are not loaded. Rain starts from its factory sound, and its first save (FREEZE + LOAD) erases Overcast's save sector.
+- Overcast's saved sounds are not loaded. Rain starts with its eight factory presets, and its first save (FREEZE + LOAD) erases Overcast's save sector.
 - To go back, flash Overcast's WAV.
 - At power-up the lights fill **red**, then flash green. Overcast's fill is green, so you can tell which firmware is running.
 
@@ -84,7 +84,10 @@ The scales, in knob order (notes shown from C; the step light is green for 1–4
 
 STEPS keeps the whole scale over the first fifth of its travel, then drops notes from the right of the last column, down to the root alone over the last tenth.
 
-**Green screens: effects 1–4** (MODE tap, as Overcast). Chorus, reverb and master work on every lane. The delay works on the lanes you send to it: on the delay page, hold LOAD and turn POSITION, SIZE, DENSITY or TEXTURE to set how much of lane 1, 2, 3 or 4 goes into the delay (BLEND does the same for the audio input). While LOAD is held, the lights show the sends: green (brighter = more) for lanes in the delay, dim red for lanes kept out. The delay page's BLEND sets how loud the echoes come back; the sent lanes' dry sound stays as it is. Factory: the piano and the vibraphone (and the input) in the delay, the strings and the choir out of it.
+**Green screens: effects 1–4** (MODE tap, as Overcast). The delay, chorus and reverb are send effects (beta 3; the delay since beta 2): on each of those pages, hold LOAD and turn POSITION, SIZE, DENSITY or TEXTURE to set how much of lane 1, 2, 3 or 4 goes into that effect (BLEND does the same for the audio input). While LOAD is held, the lights show that page's sends: green (brighter = more), dim red for lanes kept out. Each page's BLEND sets how loud that effect comes back; a lane's dry sound always stays as it is, so a lane with no sends is completely dry. The master page has no sends: it works on everything.
+
+- **Echoes take the effects of the lanes that made them:** the delay's echoes go on into the chorus and reverb as much as the lanes feeding the delay send there (an average of their sends, weighted by how loud each lane has been in the delay over the last half second). The chorus goes on into the reverb the same way.
+- **Factory:** piano, vibraphone and the input in the delay; every lane and the input in the chorus and the reverb. Beta 1–2 saves load with every lane in chorus and reverb, their old dry/wet turned into the return level with the same balance.
 
 | Knob | 1 Delay | 2 Chorus | 3 Reverb | 4 Master |
 |---|---|---|---|---|
@@ -92,16 +95,19 @@ STEPS keeps the whole scale over the first fifth of its travel, then drops notes
 | SIZE | Feedback | Depth | Decay | Width |
 | DENSITY | Tone | Tone | Tone | DJ filter |
 | TEXTURE | Wow / flutter | Mode | Modulation | Tape |
-| BLEND | Mix | Mix | Mix | Global dry/wet |
+| BLEND | Echo level | Chorus level | Reverb level | Global dry/wet |
+| LOAD + POSITION … TEXTURE | Lane 1–4 send | Lane 1–4 send | Lane 1–4 send | — |
+| LOAD + BLEND | Input send | Input send | Input send | — |
 
 **Buttons:**
 
 - MODE: tap to go lanes → generator → FX 1 → 2 → 3 → 4 → generator. Hold 1.5 s to switch PITCH to octaves.
 - LOAD: tap to go back to the lanes, or to the next lane.
-- FREEZE: tap to hold the loop (FREEZE light on). Hold 1 s to turn the reverse delay on or off.
-- FREEZE + LOAD: save.
+- FREEZE: tap to hold the loop (FREEZE light on). Hold 1 s and let go to turn the reverse delay on or off.
+- FREEZE held + POSITION: browse the 8 presets (beta 4, below). Let go of FREEZE to load the one shown.
+- FREEZE + LOAD: save into the preset (the one browsed to, or the current one), when either button is let go. Hold both 3 s (the lights fill red from 1 s): that slot goes back to its factory preset and plays.
 - Power-on + LOAD: V/OCT calibration, as on Overcast.
-- Power-on + MODE: CPU meter.
+- Power-on + MODE: level meter for updates. The lights show the audio at IN with the stock bootloader's own meter (clouds::Meter, its lut_db scale and PaintBar: light 1 fills from -24 to -18 dB, light 2 to -12, light 3 orange to -6, light 4 red to 0). Aim for green, green, orange. The bootloader shows its meter only once a packet has decoded, so it can't be used to set the level. LOAD: CPU meter; MODE: play.
 
 **Jacks:**
 
@@ -120,7 +126,31 @@ STEPS keeps the whole scale over the first fifth of its travel, then drops notes
 - Generator screen: the lights glow dim red and flash red on notes.
 - Stepped knobs (scale, length, rate, register, sound, delay note, chorus mode, tempo ratio) show their step for a moment: the light gives the step 1–4 of its group, green for steps 1–4, orange for 5–8, red for 9–12.
 
-## Factory sound
+## Presets (beta 4)
+
+Eight slots. A slot plays its factory preset until you save into it.
+
+- **Browse:** hold FREEZE; after a quarter second the light shows the current preset (green 1–4, orange 5–8, the light 1–4 of its group). Turn POSITION: the light follows (relative, from the current preset; the knob's ends reach presets 1 and 8). POSITION's own parameter does not move, and takes the knob over relatively afterwards.
+- **Load:** let go of FREEZE. The sound fades out (80 ms), the slot's sound loads, the lanes and the delay, chorus and reverb start empty, the generator draws the preset's loops from its own seed (a preset opens with the same phrase every time), and it plays. The panel stays where it was (screen, lane, page); the loop hold is released. Back on the preset it started from: nothing happens (a cancel). A load does not write flash.
+- **Save:** FREEZE + LOAD, in either order, let go of either: the whole sound goes into the browsed slot (or the current one) and that slot becomes the power-on preset. Four orange blinks.
+- **Factory restore:** hold FREEZE + LOAD 3 s. The target slot's light shows for 1 s, then the four lights fill red; at 3 s the slot is a factory slot again, and loads.
+- **Power-on:** the last slot saved into (preset 1 at first). A user slot comes back as it was saved, panel position included.
+- **Flash:** the eight slots are one 840-byte block (`Bank`, magic 0xd6) in sector 11, written with stmlib's ParsimoniousSave (about 150 saves between sector erases). Beta 1–3 saves are not read: the slots start as the factory presets.
+
+| # | Preset | Scale | Tempo | Loop | Lanes (1–4) | Effects |
+|---|---|---|---|---|---|---|
+| 1 | Rain | Dorian, 6 notes | 73 | 8 steps, comes and goes | DX7 VIC RHODES C3 ×1 · VIBE 1 C4 ×2 · Strings C2 ÷4 · Choir C3 ÷8 | Dotted delay on piano and vibes; little chorus; 7.6 s plate on all |
+| 2 | Kyoto | In-sen | 66 | 7 steps, mostly repeats | DX7 KOTO C4 ×1 · FM flute C5 ÷2 · Strings drone C2 ÷8 · DX7 BELL C C4 ÷6 | 1-tick tape echo (wow) on koto, flute, bell; chorus on the flute only; 6 s plate |
+| 3 | Glass Cathedral | Lydian, 6 notes | 50 | 8 steps, mostly new | DX7 ICE PAD 2 C4 ÷4 · FM glass C5 ×1 · Strings C2 ÷8 · Choir C4 ÷6 | 1⅓-tick delay, 10 repeats, on the glass only; ensemble chorus on pad, strings, choir; 18 s plate |
+| 4 | Berlin | Minor, 5 notes | 118 | 6 steps, locked | DX7 BASS 1 C2 ×2 · DX7 ANALOG A C4 ×4 · Saw strings C3 ÷4 · FM bells C5 ×1 | ¾-tick delay on arp and bells; chorus II on the pad; short plate, bass dry |
+| 5 | Desert | Hijaz | 84 | 12 steps, evolving | DX7 SITAR C4 ×2 · Choir "ah" C3 ÷4 · DX7 CELLO 1 C2 ÷2 · FM reed C4 ×1 | ⅔-tick warbling tape echo on sitar and reed; no chorus; dark 5 s plate |
+| 6 | Reverse Dreams | Whole tone | 60 | 12 steps, shuffled | DX7 SOFT EP C4 ×1 · DX7 Etherial5a C3 ÷4 · DX7 GLOKENSPL C5 ×3/2 · Strings C2 ÷8 | Reverse delay 1½ ticks on EP, pad, glock; chorus I+II; airy 10 s plate; wide |
+| 7 | Chamber | Harmonic minor, 5 notes | 92 | 16 steps, mostly repeats | DX7 CELLO 1 C2 ÷2 · VIOLAS C3 ×1 · VIOLINS 2 C4 ×1 · FR HORNS C3 ÷4 | No delay, no chorus; a 3 s hall plate; legato |
+| 8 | Lo-fi Sunday | Mixolydian, 5 notes | 82 | 8 steps, mostly repeats | DX7 WINTRHODES C4 ×1 · Organ, rotary slow C3 ÷4 · DX7 BILL BASS C2 ×1 · Choir "oo" C3 ÷8 | Wobbly dotted echo; chorus on piano and choir; small room; DJ low-pass; jitter 0.55 |
+
+TAPE (beta 7) is linear and at unity gain below a threshold that falls from -6 dBFS (just past 0) to -12 at noon and -18 fully right, and saturates softly above it; the presets use it for warmth below its threshold (Kyoto 0.15, Berlin 0.25, Desert 0.35, Reverse Dreams 0.05, Lo-fi 0.3). Every preset measures 59–67 dB signal-to-distortion with `test/preset_check.py` (level-matched), 64–74 dB on the dry path. All in C at PITCH noon. Their volumes are set so that each measures −29.6 LUFS like preset 1 (`test/render.cc --presets`, gated K-weighted loudness); lanes within a preset are balanced to a few dB of each other. Seeds were chosen with `test/seed_search.cc` so every lane plays about as often as its density asks (a locked loop with an unlucky seed can leave a lane silent), and from their opening notes for the locked bass lines (Berlin: C B♭ E♭ G C; Lo-fi: C B♭ D C). CPU: 71–79% with every lane busy (beta 7) (`cpu_estimate.py --presets`).
+
+## Factory sound (preset 1)
 
 C dorian at PITCH noon, 73 BPM internal tempo, LOCK at 10 o'clock (loops come and go).
 
@@ -131,21 +161,26 @@ C dorian at PITCH noon, 73 BPM internal tempo, LOCK at 10 o'clock (loops come an
 | 3 | Strings, slow attack | C2 | ÷4 | a slow bass line |
 | 4 | Choir, 1.5 s attack | C3 | ÷8 | very sparse |
 
-Effects: a dotted delay (1.5 ticks), a long plate at 42%, and a little chorus.
+Effects: a dotted delay (1.5 ticks) on the keys, a long plate on everything (return 0.56), and a little chorus.
 
 ## Under the hood
 
-- `generator.*`: clock, lanes, scales (`scales.h`), lock loop. `state.*`: panel state, factory sound, saved record (magic 0xd5; Overcast's is 0xb7).
+- `generator.*`: clock, lanes, scales (`scales.h`), lock loop (seeded per preset). `state.*`: panel state, saved record (magic 0xd5; Overcast's is 0xb7), the preset bank (magic 0xd6). `presets.*`: the eight factory presets. `settings.*`: the slots (`PresetSlots`, also in the host tests) and flash.
+- **Gain staging (beta 6):** the held engines enter the lane filter 6 dB lower and get it back after the filter (`kHeldTrimDb`, `kHeldPostFilterGain`); the DX7 lanes keep Overcast's -4.4 dB before, +18 dB after. The filter's input saturator stays below 1% on every engine.
+- **Master (beta 7):** `dsp/rain_master.h` is Overcast's master with a new tape stage: `KneeClip(x · drive, 0.5) / drive`, drive 2^(2·TAPE) (0 to +12 dB). Unity gain and exactly linear below 0.5 / drive (-6 dBFS just past 0, -12 at noon, -18 fully right), soft saturation above it up to a ceiling 6 dB higher; then Overcast's head loss (16 kHz → 6 kHz) and hiss (up to -66 dBFS). `TestTape` checks the level, the clean zone and the saturation. Overcast's tape (a cubic clipper with makeup gain) distorted at every level and turned quiet signals up by up to 6 dB.
 - `dsp/lane_engines.h` is generated from Overcast's `poly4/dsp/engines.h` by `tools/fork_engines.py`. It is the same DSP, with one voice per lane, the ensemble/rotary moved after the lane filter, and the Choir's formants on one channel. `dsp/lane_dx.h` is Overcast's DX7 engine for a lane. `dsp/mono_juno_filter.h` is Overcast's Juno filter on one channel.
-- `dsp/rain_processor.*`: lanes + input → delay as a send (per-lane amounts; Overcast's tape delay run fully wet, 1.0 s here) → chorus → plate → global dry/wet → master.
+- `dsp/rain_processor.*`: lanes + input → four buses in one pass (dry, delay, chorus, reverb sends) → tape delay (fully wet, 1.0 s here) → chorus (fully wet; echoes join its bus) → plate (wet; echoes and chorus join) → dry + returns × global dry/wet, × 0.768 (keeps beta 2's level) → master. Functions are aligned to 16 bytes (`-falign-functions=16`): without it, where the linker put the DX7 and delay loops moved the estimate by up to 8%.
 - **CPU governor:** past 85% load, the quietest lane fades out (4 ms).
-- **CPU estimate** (`test/cpu_estimate.py`, the same emulator model as Overcast):
-  - factory sound: 70%;
-  - four DX7 lanes: 73–75%;
-  - worst case (four organ lanes with every effect heavy): 85%.
+- **CPU estimate** (`test/cpu_estimate.py`, the same emulator model as Overcast; beta 7: presets 71–79%, worst 88.6%):
+  - factory sound: 72% (beta 2: 70%);
+  - four DX7 lanes: 75–77%;
+  - worst case (four organ lanes with every effect heavy): 88% (beta 2: 85%); past 85% the governor fades out the quietest lane.
 
 Build: `./build.sh` at the repository root. Tests, from `eurorack/` (after a build, which links `rain` and `poly4` there):
 
-- `bash rain/test/build_host.sh rain_test` (109 checks);
-- `bash rain/test/build_host.sh render`, then `build/rain_test/render out.wav --demo` (audition);
-- `bash rain/test/build_bench.sh && python3 rain/test/cpu_estimate.py $PWD/build/rain_bench/bench.elf`.
+- `bash rain/test/build_host.sh rain_test` (371 checks);
+- `bash rain/test/build_probes.sh && python3 rain/test/preset_check.py` (preset loudness and distortion), `python3 rain/test/flash_sweep.py build/rain/rain.wav build/rain/rain_final.bin` (update WAV robustness);
+- `python3 rain/test/main_loop_check.py build/rain/rain.elf` after every build: the main loop must re-read the panel's requests (`ui.h`'s `request_` is volatile; without it, betas 1–4 never saved or loaded);
+- `bash rain/test/build_host.sh render`, then `build/rain_test/render out.wav --demo` (audition), `--preset N` (one preset) or `--presets` (all eight, `seconds` each);
+- `bash rain/test/build_host.sh seed_search`, then `build/rain_test/seed_search N` (a preset's loop seed);
+- `bash rain/test/build_bench.sh && python3 rain/test/cpu_estimate.py $PWD/build/rain_bench/bench.elf [--presets|--all]`.

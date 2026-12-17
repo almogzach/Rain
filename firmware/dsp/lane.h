@@ -65,6 +65,16 @@ class Lane {
 
   // Adds the lane into out.
   void Render(const LaneSoundParams& p, StereoFrame* out, size_t size);
+  // Nothing sounds (Render adds nothing to its output).
+  inline bool Idle() const {
+    for (int v = 0; v < kLaneVoices; ++v) {
+      if (voice_[v].stage != VOICE_IDLE || voice_[v].gain > 0.0f ||
+          voice_[v].waiting.on) {
+        return false;
+      }
+    }
+    return true;
+  }
 
   inline int sound() const { return sound_; }
   inline float level() const { return latest_envelope_; }

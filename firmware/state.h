@@ -24,6 +24,8 @@ struct State {
   bool hold;          // FREEZE button: the loop is held (locked)
   bool reverse;       // reverse delay
   bool freeze;        // FREEZE jack: delay + reverb hold (not saved)
+  int preset;         // the preset slot (0..7) this sound was loaded from
+  bool freeze_held;   // transient: FREEZE button down (POSITION browses)
 };
 
 inline float* ParamPtr(State* s, int param) {
@@ -45,10 +47,17 @@ inline float StepValue(int i, int n) {
 float AttackValue(float seconds);
 float ReleaseValue(float seconds);
 
+// The panel at power-on with factory preset 1.
 void DefaultState(State* s);
+// Copies the sound (lanes, globals, reverse) but not the panel position.
+void CopySound(const State& from, State* to);
+
+// An old (beta 1-2) insert dry/wet as a send's return level with the same
+// wet-to-dry balance.
+float InsertMixToReturn(float mix);
 
 const uint8_t kRecordMagic = 0xd5;   // Overcast's is 0xb7
-const uint8_t kRecordVersion = 2;   // 2: delay sends per lane
+const uint8_t kRecordVersion = 3;   // 2: delay sends; 3: chorus and reverb sends
 
 struct Record {
   uint8_t magic;
@@ -59,16 +68,37 @@ struct Record {
   uint8_t flags;              // bit 0: octave lock, 1: hold, 2: reverse
   uint8_t reserved[2];
   uint8_t lane[kNumLanes][12];
-  uint8_t global[40];
-  uint8_t padding[8];
+  uint8_t global[48];         // versions 1-2: 40 bytes, then 8 zero bytes
 };
 static_assert(sizeof(Record) == 104, "record size");
 static_assert(LANE_PARAM_LAST <= 12, "lane record too small");
-static_assert(G_LAST <= 40, "global record too small");
+static_assert(G_LAST <= 48, "global record too small");
 
 void PackRecord(const State& s, Record* r);
 // False if the record is not ours (Overcast's, older, garbage).
 bool UnpackRecord(const Record& r, State* s);
+
+// The eight preset slots, saved as one block (beta 4). A slot whose bit in
+// `user` is clear plays its factory preset (presets.cc); `active` is the
+// slot loaded at power-on (the last one saved into). Beta 1-3 saves (a
+// single Record) are not read: the slots start as the factory presets.
+const uint8_t kBankMagic = 0xd6;
+const uint8_t kBankVersion = 1;
+const int kNumSlots = 8;
+
+struct Bank {
+  uint8_t magic;
+  uint8_t version;
+  uint8_t active;
+  uint8_t user;               // bit n: slot n holds a user save
+  uint8_t reserved[4];
+  Record slot[kNumSlots];
+};
+static_assert(sizeof(Bank) == 840, "bank size");
+static_assert(sizeof(Bank) % 4 == 0, "flash writes whole words");
+
+void InitBank(Bank* b);
+bool BankValid(const Bank& b);
 
 }  // namespace rain
 

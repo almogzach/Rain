@@ -43,8 +43,7 @@ void Generator::TempoRatio(int index, int* num, int* den) {
   *den = kRatio[index][1];
 }
 
-void Generator::Init() {
-  rng_ = 0x9e3779b9u;
+void Generator::Init(uint32_t seed) {
   external_ = false;
   since_edge_ = kMaxClockInterval + 1;
   edges_ = 0;
@@ -54,10 +53,19 @@ void Generator::Init() {
   tick_ms_ = 400.0f;
   ratio_num_ = ratio_den_ = 1;
   last_ratio_ = -1;
+  reseed_ = false;
+  reseed_value_ = seed;
   for (int l = 0; l < kNumLanes; ++l) {
     last_step_[l] = 0;
     last_rate_[l] = -1;
     step_valid_[l] = false;
+  }
+  Reseed(seed);
+}
+
+void Generator::Reseed(uint32_t seed) {
+  rng_ = seed ? seed : 1;
+  for (int l = 0; l < kNumLanes; ++l) {
     pending_[l].on = false;
     pending_delay_[l] = 0;
     for (int i = 0; i < kMaxLoop; ++i) {
@@ -204,6 +212,10 @@ void Generator::MakeNote(int lane, const Entry& e, const GeneratorParams& p,
 }
 
 void Generator::Process(const GeneratorParams& p, NoteEvent* events) {
+  if (reseed_) {
+    reseed_ = false;
+    Reseed(reseed_value_);
+  }
   UpdateClock(p);
   int ratio_key = external_ ? p.tempo_ratio : -1;
   bool ratio_changed = ratio_key != last_ratio_;

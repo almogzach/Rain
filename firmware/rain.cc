@@ -13,11 +13,13 @@
 #include "clouds/drivers/switches.h"
 #include "clouds/drivers/system.h"
 #include "clouds/drivers/version.h"
+#include "clouds/meter.h"
 
 #include "poly4/config.h"
 #include "rain/controls.h"
 #include "rain/dsp/rain_processor.h"
 #include "rain/generator.h"
+#include "rain/presets.h"
 #include "rain/settings.h"
 #include "rain/ui.h"
 
@@ -50,6 +52,9 @@ int16_t predelay_buffer[poly4::kPredelaySize] __attribute__((section(".ccmdata")
 float chorus_buffer[2 * poly4::kChorusBufferSize] __attribute__((section(".ccmdata")));
 
 volatile float cpu_load = 0.0f;
+// The audio at IN, measured as the update screen (bootloader) does: the
+// power-on + MODE level meter.
+clouds::Meter input_meter;
 volatile uint32_t note_at[rain::kNumLanes];
 
 extern "C" uint32_t _sidata, _sdata, _edata;
@@ -81,6 +86,7 @@ void SysTick_Handler() {
   rain::LedFrame frame;
   uint32_t notes[rain::kNumLanes];
   for (int l = 0; l < rain::kNumLanes; ++l) notes[l] = note_at[l];
+  ui.set_input_peak(input_meter.peak());
   ui.Paint(now, notes, cpu_load, &frame);
   for (int i = 0; i < 4; ++i) {
     leds.set_status(i, frame.red[i], frame.green[i]);
@@ -94,6 +100,7 @@ void SysTick_Handler() {
 void FillBuffer(clouds::Codec::Frame* input, clouds::Codec::Frame* output,
                 size_t n) {
   uint32_t start = DWT->CYCCNT;
+  input_meter.Process(input, n);
 
   rain::RawInputs raw;
   for (int i = 0; i < clouds::ADC_CHANNEL_LAST; ++i) {
@@ -169,7 +176,7 @@ void Init() {
   }
   processor.Init(delay_buffer, kDelayBufferSize, reverb_buffer,
                  predelay_buffer, chorus_buffer, lane_buffers);
-  generator.Init();
+  generator.Init(rain::PresetSeed(settings.mutable_state()->preset));
   adc.Init();
   gate_input.Init();
   controls.Init(settings.mutable_calibration(), settings.mutable_state(),
@@ -177,6 +184,7 @@ void Init() {
   ui.Init(settings.mutable_state(), &controls, config.led_brightness,
           load_held, mode_held, boot, 0);
 
+  input_meter.Init(32000);
   if (!codec.Init(!version.revised(), 32000)) {
     ui.Panic(0);
   }
@@ -186,19 +194,47 @@ void Init() {
   sys.StartTimers();
 }
 
+// A preset change: fade out (80 ms), load the sound, empty the lanes and
+// the effects, draw the preset's loops, then play.
+static void ChangePreset(rain::UiRequest request, int slot) {
+  processor.set_mute_time(0.08f);
+  processor.set_mute(true);
+  system_clock.Delay(90);
+  if (request == rain::UI_REQUEST_RESTORE_PRESET) {
+    settings.RestorePreset(slot);   // writes the slots to flash
+  } else {
+    settings.LoadPreset(slot);
+  }
+  controls.ReanchorKnobs();
+  generator.RequestReseed(rain::PresetSeed(slot));
+  processor.RequestReset();
+  while (processor.reset_pending()) { }
+  processor.set_mute_time(0.004f);
+  processor.set_mute(false);
+}
+
 int main(void) {
   Init();
   while (1) {
     rain::UiRequest request = ui.TakeRequest();
-    if (request != rain::UI_REQUEST_NONE) {
-      processor.set_mute(true);
-      system_clock.Delay(10);
-      if (request == rain::UI_REQUEST_SAVE_CALIBRATION) {
-        settings.SaveCalibration();
-      } else {
-        settings.SaveState();
-      }
-      processor.set_mute(false);
+    int slot = ui.request_slot();
+    switch (request) {
+      case rain::UI_REQUEST_NONE:
+        break;
+      case rain::UI_REQUEST_LOAD_PRESET:
+      case rain::UI_REQUEST_RESTORE_PRESET:
+        ChangePreset(request, slot);
+        break;
+      default:
+        processor.set_mute(true);
+        system_clock.Delay(10);
+        if (request == rain::UI_REQUEST_SAVE_CALIBRATION) {
+          settings.SaveCalibration();
+        } else {
+          settings.SavePreset(slot);
+        }
+        processor.set_mute(false);
+        break;
     }
   }
 }

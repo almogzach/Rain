@@ -95,13 +95,23 @@ enum GlobalParam {
   G_MASTER_FILTER,  // DJ filter: LP left, HP right, off at noon
   G_TAPE,
   G_GLOBAL_MIX,
-  // Delay page, LOAD held: how much of each lane (and of the audio input)
-  // goes into the delay. Chorus, reverb and master take every lane.
+  // Delay, chorus and reverb pages, LOAD held: how much of each lane (and of
+  // the audio input) goes into that effect. The master takes everything.
   G_DELAY_SEND_1,
   G_DELAY_SEND_2,
   G_DELAY_SEND_3,
   G_DELAY_SEND_4,
   G_DELAY_SEND_INPUT,
+  G_CHORUS_SEND_1,     // beta 3
+  G_CHORUS_SEND_2,
+  G_CHORUS_SEND_3,
+  G_CHORUS_SEND_4,
+  G_CHORUS_SEND_INPUT,
+  G_REVERB_SEND_1,
+  G_REVERB_SEND_2,
+  G_REVERB_SEND_3,
+  G_REVERB_SEND_4,
+  G_REVERB_SEND_INPUT,
   G_LAST
 };
 
@@ -131,6 +141,8 @@ enum Layer {
   LAYER_FX_3,
   LAYER_FX_4,
   LAYER_DELAY_SENDS,   // delay page + LOAD held
+  LAYER_CHORUS_SENDS,  // chorus page + LOAD held
+  LAYER_REVERB_SENDS,  // reverb page + LOAD held
   LAYER_LAST
 };
 
@@ -172,6 +184,12 @@ inline int LayerParam(int layer, int knob) {
     { kGlobalBase + G_DELAY_SEND_1, kGlobalBase + G_DELAY_SEND_2,
       kGlobalBase + G_DELAY_SEND_3, kGlobalBase + G_DELAY_SEND_4,
       kGlobalBase + G_DELAY_SEND_INPUT },
+    { kGlobalBase + G_CHORUS_SEND_1, kGlobalBase + G_CHORUS_SEND_2,
+      kGlobalBase + G_CHORUS_SEND_3, kGlobalBase + G_CHORUS_SEND_4,
+      kGlobalBase + G_CHORUS_SEND_INPUT },
+    { kGlobalBase + G_REVERB_SEND_1, kGlobalBase + G_REVERB_SEND_2,
+      kGlobalBase + G_REVERB_SEND_3, kGlobalBase + G_REVERB_SEND_4,
+      kGlobalBase + G_REVERB_SEND_INPUT },
   };
   return kMap[layer][knob];
 }
