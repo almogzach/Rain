@@ -46,7 +46,7 @@ footer p{margin:0 0 6px;font-size:15px;color:var(--mute)}
   <div>
    <h1>Rain for Clouds</h1>
    <p>Random notes in a scale, on four lanes with their own sounds, through delay, chorus and plate reverb: generative firmware for the Mutable Instruments Clouds module.</p>
-   <span class="tag">Latest version <b>v0.1 beta 2</b></span>
+   <span class="tag">Latest version <b>v0.1 beta 7</b></span>
   </div>
   <img class="cover" src="img/cover.png" alt="Cover of the Rain manual: a sketch of the Clouds module with red lights, in the rain">
  </div>
@@ -58,8 +58,8 @@ footer p{margin:0 0 6px;font-size:15px;color:var(--mute)}
    <section class="card" aria-labelledby="fw">
     <h2 id="fw">Firmware</h2>
     <p>The audio file you play into Clouds to install Rain.</p>
-    <span class="meta">Rain-v0.1-beta2-firmware.wav · 2 min 8 s · 12.3 MB</span>
-    <div class="btns"><a class="btn main" href="Rain-v0.1-beta2-firmware.wav" download="Rain-v0.1-beta2-firmware.wav">Download WAV</a></div>
+    <span class="meta">Rain-v0.1-beta7-firmware.wav · 2 min 19 s · 13.4 MB</span>
+    <div class="btns"><a class="btn main" href="https://github.com/almogzach/Rain/releases/download/v0.1-beta7/Rain-v0.1-beta7-firmware.wav">Download WAV</a> <a class="btn" href="https://github.com/almogzach/Rain/releases">All releases</a></div>
    </section>
    <section class="card" aria-labelledby="man">
     <h2 id="man">User manual</h2>
@@ -72,9 +72,9 @@ footer p{margin:0 0 6px;font-size:15px;color:var(--mute)}
    </section>
    <section class="card" aria-labelledby="demo">
     <h2 id="demo">Listen</h2>
-    <p>One minute of the factory sound: piano, vibes, strings and choir in C dorian.</p>
+    <p>One minute of preset 1, Rain: piano, vibes, strings and choir in C dorian.</p>
     <span class="meta">MP3 · 1 min · rendered from the firmware's own code</span>
-    <audio controls preload="none" src="Rain-v0.1-beta2-demo.mp3" aria-label="Rain factory sound demo"></audio>
+    <audio controls preload="none" src="Rain-v0.1-beta7-demo.mp3" aria-label="Rain factory sound demo"></audio>
    </section>
   </div>
   <section class="what" aria-labelledby="what">
@@ -83,7 +83,8 @@ footer p{margin:0 0 6px;font-size:15px;color:var(--mute)}
     <li><b>Four lanes</b>, each with its own sound, rate, density, range, register, filter and envelope. Sounds: Strings, Organ, Choir, FM, and the DX7 engine with five banks.</li>
     <li><b>A Marbles-style generator</b>: 12 scales, a STEPS control that thins a scale to its strongest notes, and a lock that loops, holds or shuffles each lane's last notes.</li>
     <li><b>Clocked from TRIG</b>, with ratios from ÷4 to ×4, or its own tempo with no clock. V/OCT moves the key.</li>
-    <li><b>Effects</b> from Overcast: a tape delay with a send per lane, chorus, plate reverb and a master page.</li>
+    <li><b>Effects</b> from Overcast: a tape delay, chorus and plate reverb, with a send from each lane into each, and a master page with volume, width, a DJ filter and tape.</li>
+    <li><b>Eight presets</b>, each a different sound, scale and set of effects. Save your own over any of them, or bring back the factory one.</li>
    </ul>
   </section>
  </div>
@@ -93,9 +94,9 @@ footer p{margin:0 0 6px;font-size:15px;color:var(--mute)}
  <div class="wrap">
   <h3 id="flash">Flashing in four steps</h3>
   <ol>
-   <li>Unpatch everything. Connect a phone or computer output to <b>IN L</b> with a cable. Mute notifications and turn off any EQ.</li>
-   <li>Hold <b>FREEZE</b> while powering on. The FREEZE light blinks slowly while it waits.</li>
-   <li>Play the WAV at about 75% volume. Aim for 2–3 input lights, orange at most, and trim with IN GAIN.</li>
+   <li>Unpatch everything. Connect a phone or computer output to <b>IN L</b> with a cable, not Bluetooth. Mute notifications, turn off any EQ, and play the downloaded WAV file itself.</li>
+   <li>Set the level. With Rain beta 6 or later installed, hold <b>MODE</b> while powering on and play the WAV: aim for green, green, orange, never red, then power off. From Overcast or another firmware, start at about 75% volume.</li>
+   <li>Hold <b>FREEZE</b> while powering on. The FREEZE light blinks slowly while it waits. Play the WAV from the start at the same volume.</li>
    <li>Let it play to the end. The module restarts by itself: a red fill, then green flashes, means Rain is in. Four red blinks mean the signal was too weak or noisy: press FREEZE, adjust the level and play it again.</li>
   </ol>
   <p class="note">Flashing never touches the bootloader or your calibration. Rain's first save replaces Overcast's saved sounds. To go back, play Overcast's or the official Clouds update file the same way.</p>

@@ -4,7 +4,7 @@ Alternative firmware for the Mutable Instruments **Clouds** module. A Marbles-st
 
 <p align="center"><img src="docs/img/cover.png" width="420" alt="Rain for Clouds manual cover: a sketch of the module, with red lights, in the rain"></p>
 
-- **Download page:** [almogzach.github.io/Rain](https://almogzach.github.io/Rain/): the firmware WAV (v0.1 beta 2, about 2 minutes), the manual (PDF) and a one-minute demo.
+- **Download page:** [almogzach.github.io/Rain](https://almogzach.github.io/Rain/): the firmware WAV (v0.1 beta 7, about 2 minutes, attached to the [GitHub release](https://github.com/almogzach/Rain/releases)), the manual (online and PDF) and a one-minute demo.
 - **Sister firmware:** [Overcast for Clouds](https://github.com/almogzach/overcast), a four-voice chord synth. Rain shares its sounds and effects.
 
 ## What it does
@@ -37,7 +37,7 @@ cd Rain
 ./build.sh
 ```
 
-`build.sh` fetches the two submodules it needs and builds the flash image and the WAV into `build/`. The build is reproducible: v0.1 beta 2 builds to the same bytes as the WAV on the download page.
+`build.sh` fetches the two submodules it needs and builds the flash image and the WAV into `build/`. The build is reproducible: v0.1 beta 7 builds to the same bytes as the WAV on the release.
 
 - **Source:** `firmware/`. It builds inside Mutable Instruments' [eurorack](https://github.com/pichenettes/eurorack) tree (a submodule) as `rain`, next to [Overcast](https://github.com/almogzach/overcast) (a submodule, linked as `poly4`), whose engines, effects, flash layout and tools it uses unchanged.
 - **Design and panel reference:** [firmware/DESIGN.md](firmware/DESIGN.md).
