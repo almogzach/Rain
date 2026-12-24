@@ -123,7 +123,7 @@ static void TestGeneratorClock() {
   Run(&e, &q, 2000, NULL, 0, 200);
   CHECK(fabsf(e.tick_ms() - 100.0f) < 2.0f, "ratio x2: tick %.1f ms", e.tick_ms());
   Run(&e, &q, 1000, NULL, 0, 0);
-  CHECK(!e.external(), "clock stops: back to the internal tempo");
+  CHECK(!e.external() && !e.playing(), "clock stops: the notes stop");
 }
 
 static void TestNotes() {
@@ -557,6 +557,7 @@ static void TestControls() {
   for (int k = 0; k < kNumKnobs; ++k) SetKnob(&raw, k, 0.5f);
   for (int b = 0; b < 100; ++b) c.Process(raw);
   float density = s.lane[0][LANE_DENSITY];
+  float density_2 = s.lane[1][LANE_DENSITY];
   // Turning POSITION up on lane 1: density rises from where it was.
   for (int b = 0; b < 300; ++b) {
     SetKnob(&raw, KNOB_POSITION, 0.5f + 0.5f * b / 300.0f);
@@ -567,7 +568,7 @@ static void TestControls() {
   CHECK(s.lane[0][LANE_DENSITY] > density + 0.2f && s.lane[0][LANE_DENSITY] > 0.99f,
         "POSITION raises lane 1's density to the top (%.2f -> %.2f)", density,
         s.lane[0][LANE_DENSITY]);
-  CHECK(fabsf(s.lane[1][LANE_DENSITY] - 0.22f) < 1e-4f, "lane 2 untouched");
+  CHECK(s.lane[1][LANE_DENSITY] == density_2, "lane 2 untouched");
   // Generator screen: POSITION picks the scale, without a jump.
   s.screen = SCREEN_GENERATOR;
   float scale = s.global[G_SCALE];
@@ -759,12 +760,6 @@ static void TestPresets() {
       memcmp(p.global, d.global, sizeof(p.global)) == 0;
   CHECK(same && d.preset == 0, "preset 1 is the power-on factory sound");
   CHECK(PresetSeed(0) == kDefaultSeed, "preset 1 keeps the beta 1-3 loops");
-  // Beta 3's factory values (the sound users know).
-  CHECK(fabsf(d.global[G_TEMPO] - 0.5f) < 0.001f &&
-        fabsf(d.global[G_REVERB_DECAY] - 0.7f) < 0.001f &&
-        fabsf(d.global[G_REVERB_PREDELAY] - 0.35f) < 0.001f &&
-        fabsf(d.global[G_REVERB_MIX] - 0.56f) < 1e-6f,
-        "preset 1: beta 3's tempo, decay, pre-delay, reverb level");
   int scales = 0;
   for (int n = 0; n < kNumPresets; ++n) {
     State s;
@@ -1047,7 +1042,7 @@ static void TestPresetChange() {
   ca.Init(&cal, &p4);
   bool same = true;
   int count = 0;
-  for (int blk = 0; blk < 4000; ++blk) {
+  for (int blk = 0; blk < 20000; ++blk) {
     NoteEvent ea[kNumLanes], eb[kNumLanes];
     a.Process(ca.generator_params(), ea);
     b.Process(ca.generator_params(), eb);
@@ -1438,6 +1433,229 @@ static void TestTape() {
   CHECK(previous > -30.0f, "tape full: -6 dBFS clearly saturated (H3 %.1f dBc)", previous);
 }
 
+// Beta 8: play and stop, from the buttons to the output, wired as rain.cc
+// wires them (SysTick: Ui -> generator; audio block: generator -> processor;
+// main loop: preset changes under the mute).
+struct Module {
+  uint8_t delay_buffer[32000 * 3];
+  int16_t reverb_buffer[poly4::kPlateBufferSize];
+  int16_t predelay_buffer[poly4::kPredelaySize];
+  float chorus_buffer[2 * poly4::kChorusBufferSize];
+  float lane_buffers[kNumLanes * kLaneBufferSize];
+  State s;
+  CalibrationData cal;
+  Controls c;
+  Generator g;
+  Processor p;
+  Ui ui;
+  RawInputs raw;
+  uint32_t t;
+  int clock_ms;      // 0 = no clock at TRIG
+  int32_t input;     // level at IN L/R
+  // Of the last Run():
+  int notes;
+  int first_note;    // ms from the start of the run, -1 = none
+  float peak;        // whole run
+  float end_peak;    // its last 50 ms
+
+  void PowerOn() {
+    DefaultState(&s);
+    for (int l = 0; l < kNumLanes; ++l) s.lane[l][LANE_DENSITY] = 1.0f;
+    s.lane[0][LANE_RATE] = StepValue(6, kNumRates);   // x1
+    s.global[G_JITTER] = 0.0f;
+    cal.pitch_offset = 66.67f;
+    cal.pitch_scale = -84.26f;
+    for (int i = 0; i < clouds::ADC_CHANNEL_LAST; ++i) {
+      cal.offset[i] = 0.505f;
+      raw.adc[i] = 0.505f;
+    }
+    raw.freeze_gate = raw.trigger_gate = false;
+    t = 0;
+    clock_ms = 0;
+    input = 0;
+    p.Init(delay_buffer, sizeof(delay_buffer), reverb_buffer, predelay_buffer,
+           chorus_buffer, lane_buffers);
+    g.Init(PresetSeed(0));
+    g.WaitForClock();
+    p.StartStopped();
+    c.Init(&cal, &s);
+    ui.Init(&s, &c, 200, false, false, BOOT_OK, 0);
+  }
+
+  void Run(int ms, bool mode = false, bool load = false) {
+    notes = 0;
+    first_note = -1;
+    peak = end_peak = 0.0f;
+    bool pressed[SWITCH_LAST] = { mode, load, false };
+    ShortFrame in[kBlockSize];
+    ShortFrame out[kBlockSize];
+    for (int b = 0; b < ms; ++b, ++t) {
+      ui.Tick(t, pressed);
+      if (ui.TakePlayToggle()) g.RequestPlayToggle();
+      ui.set_playing(g.playing());
+      raw.trigger_gate = clock_ms && (b % clock_ms) < 5;
+      c.Process(raw);
+      NoteEvent e[kNumLanes];
+      g.Process(c.generator_params(), e);
+      p.set_playing(g.playing());
+      for (int l = 0; l < kNumLanes; ++l) {
+        if (!e[l].on) continue;
+        p.NoteOn(l, e[l]);
+        ++notes;
+        if (first_note < 0) first_note = b;
+      }
+      c.set_external_clock(g.external());
+      c.SetDelayTime(g.tick_ms(), p.max_delay());
+      for (size_t n = 0; n < kBlockSize; ++n) {
+        in[n].l = in[n].r = static_cast<short>((n & 16) ? input : -input);
+      }
+      p.Process(c.processor_params(), in, out, kBlockSize, 0.45f);
+      for (size_t n = 0; n < kBlockSize; ++n) {
+        float a = fabsf(out[n].l / 32768.0f);
+        if (a > peak) peak = a;
+        if (b >= ms - 50 && a > end_peak) end_peak = a;
+      }
+    }
+  }
+  // MODE + LOAD, one after the other as fingers do.
+  void PressPlay(bool load_first = false) {
+    Run(20, !load_first, load_first);
+    Run(80, true, true);
+    int n = notes;
+    Run(20, load_first, !load_first);
+    Run(30);
+    notes += n;
+  }
+};
+
+static void TestPlayStop() {
+  static Module m;
+  // Power-on: quiet, whatever is at IN, until MODE + LOAD.
+  m.PowerOn();
+  m.input = 8000;
+  m.Run(8000);
+  CHECK(m.notes == 0 && m.peak == 0.0f, "power-on: silent (%d notes, peak %.4f)", m.notes, m.peak);
+  m.input = 0;
+  LedFrame dim, full;
+  uint32_t none[kNumLanes] = { 0, 0, 0, 0 };
+  m.ui.Paint(kBreathTime * 100, none, 0.5f, &dim);
+  m.ui.Paint(kBreathTime * 100 + kBreathTime / 2, none, 0.5f, &full);
+  CHECK(dim.red[0] > 0 && dim.red[0] < 40 && full.red[0] == 200, "stopped: the lights breathe (%d-%d)",
+        dim.red[0], full.red[0]);
+  int lane = m.s.lane_index;
+  m.PressPlay();
+  CHECK(m.g.playing() && m.notes > 0, "MODE + LOAD: plays at once");
+  m.Run(4000);
+  CHECK(m.notes > 5 && m.peak > 0.01f, "its own tempo goes on (%d notes, %.3f)", m.notes, m.peak);
+  m.ui.Paint(kBreathTime * 100, none, 0.5f, &dim);
+  CHECK(dim.red[0] == 200, "playing: steady lights");
+  // Stop: no new notes, silent after the fade; LOAD first works too.
+  m.PressPlay(true);
+  CHECK(!m.g.playing() && m.s.screen == SCREEN_LANES && m.s.lane_index == lane && !m.s.octave_lock,
+        "MODE + LOAD again: stopped, same screen and lane");
+  m.Run(400);
+  CHECK(m.notes == 0 && m.end_peak > 0.0f, "a fade, not a cut");
+  m.Run(1600);
+  m.input = 8000;
+  m.Run(5000);
+  CHECK(m.notes == 0 && m.peak == 0.0f, "silent after the fade, input too (%.5f)", m.peak);
+  m.input = 0;
+  // A preset change while stopped (mute on and off): still silent.
+  m.p.set_mute(true);
+  m.Run(90);
+  FactoryPreset(3, &m.s);
+  m.p.RequestReset();
+  m.Run(5);
+  m.p.set_mute(false);
+  m.Run(3000);
+  CHECK(m.notes == 0 && m.peak == 0.0f, "a preset loaded while stopped stays silent");
+  // Stopped by hand: a clock does not start it.
+  m.clock_ms = 200;
+  m.Run(4000);
+  CHECK(m.notes == 0 && m.peak == 0.0f && m.g.external(), "stopped by hand: a clock does not start it");
+  m.PressPlay();
+  m.Run(2000);
+  CHECK(m.g.playing() && m.notes > 0, "by hand again: plays");
+  // Held 5 s: once only, no octave lock.
+  m.Run(20, true, false);
+  m.Run(5000, true, true);
+  CHECK(!m.g.playing() && !m.s.octave_lock, "held: one toggle, nothing else");
+
+  // A clock starts it from its first pulse, and stops it.
+  m.PowerOn();
+  m.Run(3000);
+  m.clock_ms = 250;
+  m.Run(4000);
+  CHECK(m.first_note >= 0 && m.first_note <= kClockDelayBlocks, "clock: plays from the first pulse (%d ms)", m.first_note);
+  CHECK(fabsf(m.g.tick_ms() - 250.0f) < 3.0f, "and follows it (%.1f ms)", m.g.tick_ms());
+  m.clock_ms = 0;
+  m.Run(3500);
+  CHECK(!m.g.playing() && m.end_peak == 0.0f, "clock stops: silent");
+  CHECK(fabsf(m.g.tick_ms() - 250.0f) < 3.0f, "echoes keep the clock's time while fading");
+  m.Run(10000);
+  CHECK(m.notes == 0 && m.peak == 0.0f, "and it stays silent");
+  m.clock_ms = 500;
+  m.Run(4000);
+  CHECK(m.first_note >= 0 && m.first_note <= kClockDelayBlocks && fabsf(m.g.tick_ms() - 500.0f) < 5.0f,
+        "clock back, slower: plays from the first pulse, follows it");
+  // A single stray pulse fades out again.
+  m.clock_ms = 0;
+  m.Run(10000);
+  m.clock_ms = 100000;
+  m.Run(7000);
+  CHECK(!m.g.playing() && m.end_peak == 0.0f, "one pulse alone: silent again");
+}
+
+// Beta 8: the generator's clock at the start and stop.
+static void TestPlayClock() {
+  GeneratorParams p = BaseParams();
+  p.lane[0].density = 1.0f;
+  // From power-on, every clock speed: a note on each pulse, none between.
+  const int periods[] = { 20, 60, 125, 333, 1000, 1500, 3000 };
+  for (size_t i = 0; i < sizeof(periods) / sizeof(periods[0]); ++i) {
+    Generator g;
+    g.Init();
+    g.WaitForClock();
+    std::vector<int> times;
+    int n = 12;
+    Run(&g, &p, periods[i] * n, NULL, 0, periods[i], &times);
+    int off = 0;
+    for (size_t k = 0; k < times.size(); ++k) if (times[k] % periods[i]) ++off;
+    CHECK(static_cast<int>(times.size()) == n && off == 0 && g.playing(),
+          "clock %d ms from power-on: %d notes on %d pulses, %d off", periods[i],
+          static_cast<int>(times.size()), n, off);
+  }
+  // By hand under a running clock: from the next pulse.
+  Generator g;
+  g.Init();
+  g.WaitForClock();
+  Run(&g, &p, 2000, NULL, 0, 200);
+  g.RequestPlayToggle();
+  std::vector<int> times;
+  Run(&g, &p, 2000, NULL, 0, 200, &times);
+  CHECK(!g.playing() && times.empty(), "stopped by hand under a clock");
+  for (int b = 1; b < 60; ++b) {
+    p.clock_edge = false;
+    NoteEvent e[kNumLanes];
+    if (b == 50) g.RequestPlayToggle();
+    g.Process(p, e);
+    CHECK(!e[0].on, "started by hand mid-pulse: waits");
+  }
+  // Every start plays the loop from its first step.
+  p.lock = 0.5f;
+  Generator h;
+  h.Init();
+  h.WaitForClock();
+  std::vector<float> a, b;
+  h.RequestPlayToggle();
+  Run(&h, &p, 3000, &a, 0);
+  h.RequestPlayToggle();
+  Run(&h, &p, 700, NULL, 0);
+  h.RequestPlayToggle();
+  Run(&h, &p, 3000, &b, 0);
+  CHECK(a.size() > 4 && a == b, "a locked loop starts from the top each time");
+}
+
 int main() {
   TestScales();
   TestGeneratorClock();
@@ -1459,6 +1677,8 @@ int main() {
   TestSendMatrix();
   TestInputMeter();
   TestTape();
+  TestPlayStop();
+  TestPlayClock();
   printf("%d checks, %d failures\n", checks, failures);
   return failures ? 1 : 0;
 }

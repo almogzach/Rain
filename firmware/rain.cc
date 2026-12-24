@@ -83,6 +83,8 @@ void SysTick_Handler() {
     switches.pressed(rain::SWITCH_FREEZE),
   };
   ui.Tick(now, pressed);
+  if (ui.TakePlayToggle()) generator.RequestPlayToggle();
+  ui.set_playing(generator.playing());
   rain::LedFrame frame;
   uint32_t notes[rain::kNumLanes];
   for (int l = 0; l < rain::kNumLanes; ++l) notes[l] = note_at[l];
@@ -114,6 +116,7 @@ void FillBuffer(clouds::Codec::Frame* input, clouds::Codec::Frame* output,
 
   rain::NoteEvent events[rain::kNumLanes];
   generator.Process(controls.generator_params(), events);
+  processor.set_playing(generator.playing());
   uint32_t now = system_clock.milliseconds();
   for (int l = 0; l < rain::kNumLanes; ++l) {
     if (events[l].on) {
@@ -177,6 +180,9 @@ void Init() {
   processor.Init(delay_buffer, kDelayBufferSize, reverb_buffer,
                  predelay_buffer, chorus_buffer, lane_buffers);
   generator.Init(rain::PresetSeed(settings.mutable_state()->preset));
+  // Quiet until a clock comes in or MODE + LOAD.
+  generator.WaitForClock();
+  processor.StartStopped();
   adc.Init();
   gate_input.Init();
   controls.Init(settings.mutable_calibration(), settings.mutable_state(),

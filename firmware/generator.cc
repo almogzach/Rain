@@ -55,12 +55,39 @@ void Generator::Init(uint32_t seed) {
   last_ratio_ = -1;
   reseed_ = false;
   reseed_value_ = seed;
+  toggle_ = false;
+  playing_ = true;
+  wait_for_clock_ = false;
+  wait_for_edge_ = false;
   for (int l = 0; l < kNumLanes; ++l) {
     last_step_[l] = 0;
     last_rate_[l] = -1;
     step_valid_[l] = false;
+    first_step_[l] = false;
   }
   Reseed(seed);
+}
+
+// From the top of the loops: the first step plays at once, or on the next
+// pulse of a running clock.
+void Generator::Start() {
+  playing_ = true;
+  wait_for_clock_ = false;
+  wait_for_edge_ = external_;
+  ticks_ = 0;
+  phase_ = 0.0f;
+  for (int l = 0; l < kNumLanes; ++l) {
+    first_step_[l] = true;
+  }
+}
+
+void Generator::Stop(bool wait_for_clock) {
+  playing_ = false;
+  wait_for_clock_ = wait_for_clock;
+  wait_for_edge_ = false;
+  for (int l = 0; l < kNumLanes; ++l) {
+    pending_[l].on = false;
+  }
 }
 
 void Generator::Reseed(uint32_t seed) {
@@ -85,7 +112,16 @@ void Generator::UpdateClock(const GeneratorParams& p) {
   // gone when it stops for more than about two periods.
   ++since_edge_;
   bool edge = p.clock_edge;
-  if (edge) {
+  if (edge && !playing_ && wait_for_clock_) {
+    // The clock starts: play from this very pulse, at the last known period
+    // until the second pulse gives the new one.
+    since_edge_ = 0;
+    edges_ = 0;
+    Start();
+    external_ = true;
+    wait_for_edge_ = false;
+    ticks_ = static_cast<uint32_t>(-1);  // this pulse makes it 0
+  } else if (edge) {
     int32_t interval = since_edge_;
     since_edge_ = 0;
     if (interval >= kMinClockInterval && interval <= kMaxClockInterval) {
@@ -105,19 +141,26 @@ void Generator::UpdateClock(const GeneratorParams& p) {
   }
   if (external_) {
     float limit = period_ * 2.2f + 30.0f;
-    if (limit > static_cast<float>(kMaxClockInterval)) {
+    if (edges_ == 0 || limit > static_cast<float>(kMaxClockInterval)) {
       limit = static_cast<float>(kMaxClockInterval);
     }
     if (static_cast<float>(since_edge_) > limit) {
       external_ = false;
       edges_ = 0;
+      // Not on to the internal tempo: that one starts by hand.
+      if (playing_) Stop(true);
     }
   }
 
   if (external_) {
     TempoRatio(p.tempo_ratio, &ratio_num_, &ratio_den_);
     if (edge) {
-      ++ticks_;
+      if (wait_for_edge_) {
+        wait_for_edge_ = false;
+        ticks_ = 0;
+      } else {
+        ++ticks_;
+      }
       phase_ = 0.0f;
     } else {
       phase_ += 1.0f / period_;
@@ -125,7 +168,8 @@ void Generator::UpdateClock(const GeneratorParams& p) {
     }
     tick_ms_ = period_ * static_cast<float>(ratio_den_) /
         static_cast<float>(ratio_num_);
-  } else {
+  } else if (playing_) {
+    // Stopped, the last tick stays: the echoes fading out keep their time.
     ratio_num_ = ratio_den_ = 1;
     float bpm = ExpMap(p.tempo, kInternalTempoMin, kInternalTempoMax);
     tick_ms_ = 30000.0f / bpm;  // 8th notes
@@ -216,7 +260,19 @@ void Generator::Process(const GeneratorParams& p, NoteEvent* events) {
     reseed_ = false;
     Reseed(reseed_value_);
   }
+  if (toggle_) {
+    toggle_ = false;
+    if (playing_) {
+      Stop(false);
+    } else {
+      Start();
+    }
+  }
   UpdateClock(p);
+  if (!playing_ || wait_for_edge_) {
+    for (int l = 0; l < kNumLanes; ++l) events[l].on = false;
+    return;
+  }
   int ratio_key = external_ ? p.tempo_ratio : -1;
   bool ratio_changed = ratio_key != last_ratio_;
   last_ratio_ = ratio_key;
@@ -238,7 +294,12 @@ void Generator::Process(const GeneratorParams& p, NoteEvent* events) {
     uint64_t position = (static_cast<uint64_t>(ticks_) << 16) +
         static_cast<uint64_t>(phase_ * 65536.0f);
     uint64_t step = (position * n) / (d << 16);
-    if (!step_valid_[l] || p.lane[l].rate != last_rate_[l] || ratio_changed ||
+    bool first = first_step_[l];
+    if (first) {
+      first_step_[l] = false;
+      step_valid_[l] = true;
+      last_rate_[l] = p.lane[l].rate;
+    } else if (!step_valid_[l] || p.lane[l].rate != last_rate_[l] || ratio_changed ||
         step < last_step_[l]) {
       // New rate or ratio: continue from here without a note.
       step_valid_[l] = true;
@@ -246,7 +307,7 @@ void Generator::Process(const GeneratorParams& p, NoteEvent* events) {
       last_step_[l] = step;
       continue;
     }
-    if (step == last_step_[l]) continue;
+    if (step == last_step_[l] && !first) continue;
     last_step_[l] = step;
 
     float step_ms = tick_ms_ * static_cast<float>(den) / static_cast<float>(num);

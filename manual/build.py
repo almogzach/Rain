@@ -8,7 +8,7 @@ import json, os, random, re, datetime
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'project')
 os.makedirs(OUT, exist_ok=True)
 
-VER = 'v0.1 beta 7'
+VER = 'v0.1 beta 8'
 NPAGES = 11
 GREEN, ORANGE, RED = '#2F9E61', '#D9822B', '#D64545'
 TINT = {GREEN: '#DDEFE4', ORANGE: '#F6E3CF', RED: '#F7DEDB'}
@@ -234,7 +234,7 @@ panel = (
     '<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: start">'
     '<div class="cell"><div style="width: 32px; height: 32px; border-radius: 50%%; background: #ffffff; border: 3px solid #b9b5ab; box-sizing: border-box; box-shadow: 0 0 0 3px #f3f1ec"></div><div class="n">Freeze button</div><div class="f">Tap: hold loops<br>Hold + Position: presets</div></div>'
     '<div class="cell"><div style="display: flex; gap: 8px; height: 32px; align-items: center">%s</div><div class="n">4 lights</div><div class="f">Screen, lane and notes</div></div>'
-    '<div class="cell"><div style="width: 20px; height: 20px; margin: 6px 0; border-radius: 5px; background: #2b2a28"></div><div class="n">Mode · left button</div><div class="f">Red, green screens<br>Hold 1.5 s: octaves</div></div>'
+    '<div class="cell"><div style="width: 20px; height: 20px; margin: 6px 0; border-radius: 5px; background: #2b2a28"></div><div class="n">Mode · left button</div><div class="f">Red, green screens<br>+ Load: play / stop</div></div>'
     '<div class="cell"><div style="width: 20px; height: 20px; margin: 6px 0; border-radius: 5px; background: #2b2a28"></div><div class="n">Load · pencil button</div><div class="f">Orange lanes<br>Hold + knob: 2nd job</div></div>'
     '</div>' % leds([ORANGE, None, RED, GREEN], 14) +
     '<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px">%s%s%s</div>' % (
@@ -259,7 +259,7 @@ cards = ('<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 
 
 how = ('<div style="display: flex; flex-direction: column; gap: 8px"><div class="h2">How it plays</div>'
        '<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 20px; font-size: 13px; line-height: 19px">'
-       '<div><b>A clock ticks.</b> Each pulse at TRIG is a tick. With no clock, the internal tempo ticks in 8th notes.</div>'
+       '<div><b>A clock ticks.</b> Each pulse at TRIG is a tick. With no clock, <b>MODE + LOAD</b> together starts the internal tempo, and stops it.</div>'
        '<div><b>Each lane rolls a die.</b> On every step of its rate, a lane plays a note with the chance its density sets.</div>'
        '<div><b>The note is random, in key.</b> Drawn around the lane\'s register, as far as its range allows, and snapped to the scale.</div>'
        '<div><b>Lock remembers.</b> Each lane keeps its last draws in a loop. LOCK decides how much of the loop comes back.</div>'
@@ -346,7 +346,7 @@ lengths = ['1', '2', '3', '4', '5', '6', '7', '8', '10', '12', '14', '16']
 len_block = ('<div style="display: flex; flex-direction: column; gap: 6px"><div class="n">Loop length (TEXTURE): steps each lane remembers</div>%s</div>'
              % step_row(lengths, highlight=7, accent=R))
 
-clock = ('<b>Clock.</b> Patch a clock into <b>TRIG</b>: each pulse is a tick. Rain follows it after two pulses; with no pulse for about two ticks (4 s at most) the internal tempo takes over. '
+clock = ('<b>Clock.</b> Patch a clock into <b>TRIG</b>: each pulse is a tick. Rain starts with it and stops with it. <b>MODE + LOAD</b> together: play / stop by hand, at Rain\'s own tempo when there is no clock. '
          '<b>LOAD + POSITION</b> sets the ratio to the clock, ÷4 ÷3 ÷2 <b>×1</b> ×2 ×3 ×4, or with no clock the tempo, 30–180 BPM in 8th notes.')
 hold = ('<b>Hold.</b> Tap <b>FREEZE</b>: every lane repeats its loop as it is, whatever LOCK says (FREEZE light on). Tap again to let new notes in.<br>'
         '<b>Second jobs.</b> Dynamics: random loudness per note. Gate: note length, as part of the step. Scatter: random stereo place per note. Filter env.: each note opens its lane\'s filter.')
@@ -658,6 +658,7 @@ btn = table('118px minmax(0, 1fr) minmax(0, 1fr)', ['Button', 'Tap', 'Hold'], [
     ['LOAD<div style="font-weight: 400; color: #5d5a55; font-size: 12px">pencil button</div>', 'Lanes; tap again for the next lane', '+ turn a knob: its second job (the sends on effect pages 1–3)'],
     ['MODE<div style="font-weight: 400; color: #5d5a55; font-size: 12px">left button</div>', 'Lanes → generator → effects 1, 2, 3, 4 → generator', '1.5 s: octave lock (PITCH steps in octaves)'],
     ['FREEZE', 'Hold the loops on / off', '+ turn POSITION: presets (page 5) · 1 s, let go: reverse delay'],
+    ['MODE + LOAD', 'Play / stop (fades out over 2 s)', 'Stopped by hand, a clock does not start it'],
     ['FREEZE + LOAD', 'Save into the preset on the lights', '3 s: back to the factory preset'],
     ['At power-on', 'Hold LOAD: V/OCT calibration (page 11)', 'Hold MODE: level meter'],
 ])
@@ -677,7 +678,7 @@ light_cards = ('<div style="display: grid; grid-template-columns: repeat(2, minm
     lcard(leds([G, G, (R, 'dim'), (R, 'dim')]), '<b>Sends,</b> while LOAD is held on effect pages 1–3: green = sent, dim red = out.'),
     lcard(leds([None, None, O, None]), '<b>A step</b> while a stepped knob turns, or <b>a preset</b> while FREEZE is held: light 3 orange = 7.'),
     lcard(leds([O, O, O, O]), '<b>Saved.</b> Four orange blinks after FREEZE + LOAD.'),
-    lcard(leds([G, G, G, G]), '<b>Switched on</b> (octave lock, reverse): two green blinks. <b>Off:</b> two red.'),
+    lcard(leds([G, G, G, G]), '<b>Switched on</b> (play, octave lock, reverse): two green blinks. <b>Off:</b> two red. <b>Breathing</b> lights: stopped.'),
     lcard('<div style="width: 12px; height: 12px; border-radius: 50%; border: 2px solid #1c1b19; box-sizing: border-box"></div><span class="n" style="margin-left: 4px">Freeze light</span>',
           '<b>On</b> = the loops are held, or the FREEZE jack is high.'),
 ]))
@@ -705,7 +706,7 @@ flash = ('<div style="display: flex; flex-direction: column"><div style="border-
     fstep(1, 'Cable from a phone or computer to <b>IN L</b>; no Bluetooth, no EQ, notifications off. Play the WAV file itself, not a copy from a chat app.'),
     fstep(2, '<b>Set the level:</b> hold <b>MODE</b> at power-on and play the WAV. Turn the volume for <b>green, green, orange</b>, no red. Power off.', [G, G, O, None]),
     fstep(3, 'Hold <b>FREEZE</b> at power-on. The FREEZE light blinks: waiting (no level shown until data arrives).'),
-    fstep(4, 'Play <b>Rain v0.1-beta7 firmware.wav</b> (2 min) from the start, same volume.', [G, G, O, None]),
+    fstep(4, 'Play <b>Rain v0.1-beta8 firmware.wav</b> (2 min) from the start, same volume.', [G, G, O, None]),
     fstep(5, 'The module restarts by itself: a <b>red fill, then green flashes</b> = Rain is in.', [G, G, G, G]),
     fstep('!', 'Four <b>red</b> blinks = a packet was lost (level, noise or a glitch). Press FREEZE, check the level, play again from the start.', [R, R, R, R], bad=True),
 ]))
@@ -714,8 +715,8 @@ def card(title, body):
     return ('<div style="background: #ffffff; border: 1px solid #d8d4cb; border-radius: 12px; padding: 12px 16px; display: flex; flex-direction: column; gap: 6px">'
             '<div class="h2" style="font-size: 18px; line-height: 24px">%s</div><div style="font-size: 13px; line-height: 19px; display: flex; flex-direction: column; gap: 4px">%s</div></div>' % (title, body))
 first = card('First five minutes', ''.join('<div><b>%d.</b> %s</div>' % (i + 1, t) for i, t in enumerate([
-    'Patch OUT L and OUT R to your mixer. Rain plays preset 1 at once: piano, vibes, strings and choir in C dorian.',
-    'Patch a clock into <b>TRIG</b>. The lanes and the delay lock to it.',
+    'Patch OUT L and OUT R to your mixer. Rain waits, its light breathing. Press <b>MODE + LOAD</b> together to play preset 1, and again to stop.',
+    'Patch a clock into <b>TRIG</b>. Rain starts, stops and keeps time with it.',
     'Tap <b>MODE</b> (red screen). Turn POSITION for a scale, SIZE to noon to lock a phrase. Tap FREEZE to hold it.',
     'Tap <b>LOAD</b> for the lanes. Hold LOAD and turn BLEND to change a lane\'s sound.',
     'Hold <b>FREEZE</b> and turn POSITION for the other presets; let go to play one. <b>FREEZE + LOAD</b> saves.'])))

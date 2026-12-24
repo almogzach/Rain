@@ -7,6 +7,8 @@
 //  MODE tap             lanes -> generator (red) -> FX pages 1-4 (green)
 //                       -> generator ...
 //  MODE hold 1.5 s      PITCH in octaves on/off
+//  MODE + LOAD          stop / play (at the second press); stopped, the
+//                       lights breathe
 //  FREEZE tap           hold the loop (locked whatever LOCK says) on/off
 //  FREEZE hold 1 s      reverse delay on/off (on release)
 //  FREEZE held + POSITION  browse the 8 presets (lights: green 1-4,
@@ -93,6 +95,7 @@ const uint32_t kImageErrorTime = 3000;
 const uint32_t kNoteFlashTime = 70;
 const float kShiftTravel = 0.02f;
 const uint32_t kSlotShowDelay = 250;   // FREEZE held: the preset shows
+const uint32_t kBreathTime = 2048;     // stopped: one breath of the lights
 const uint32_t kPresetShowTime = 800;  // after a load
 const uint32_t kRestoreFillStart = 1000;
 const uint32_t kRestoreHold = 3000;    // FREEZE + LOAD: factory preset
@@ -116,6 +119,14 @@ class Ui {
     return r;
   }
   inline int request_slot() const { return request_slot_; }
+  // MODE + LOAD was pressed: stop or play (taken in the SysTick itself: the
+  // main loop may be busy with a preset or a save).
+  inline bool TakePlayToggle() {
+    bool toggle = play_toggle_;
+    play_toggle_ = false;
+    return toggle;
+  }
+  inline void set_playing(bool playing) { playing_ = playing; }
   // The input level (clouds::Meter, as the bootloader measures it).
   inline void set_input_peak(int32_t peak) { input_peak_ = peak; }
   inline UiMode mode() const { return mode_; }
@@ -149,6 +160,8 @@ class Ui {
   volatile UiRequest request_;
   volatile int request_slot_;
   int32_t input_peak_;
+  bool play_toggle_;
+  bool playing_;
   bool meter_cpu_;           // power-on + MODE: CPU load instead of input
 
   // FREEZE + LOAD: save (on release) or factory restore (held 3 s).

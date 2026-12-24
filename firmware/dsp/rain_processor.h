@@ -51,6 +51,8 @@ const size_t kLaneBufferSize = 512;  // floats per lane (= kEnsembleBufferSize)
 // quietest sounding lane fades out (4 ms), at most every kShedCooldown blocks.
 const float kShedLoad = 0.85f;
 const int32_t kShedCooldown = 6;
+const float kStopFadeTime = 2.0f;    // s, stop: to silence
+const float kPlayFadeTime = 0.004f;  // s, play again
 
 class Processor {
  public:
@@ -70,6 +72,14 @@ class Processor {
   inline void set_mute(bool mute) { mute_ = mute; }
   // Mute ramp: 4 ms normally; a preset change fades out over longer.
   inline void set_mute_time(float seconds) { mute_time_ = seconds; }
+  // Play / stop: stopping fades the output (lanes, effects and the audio
+  // input) to silence over kStopFadeTime, then empties the lanes and the
+  // effects, so playing starts clean. Apart from the mute, which a preset
+  // change or a save uses and releases while stopped too. Called by the audio
+  // interrupt, before each Process().
+  inline void set_playing(bool playing) { playing_ = playing; }
+  // Power-on: silent from the first block (after Init, which plays).
+  inline void StartStopped() { playing_ = false; play_gain_ = 0.0f; }
   // At the next block: every lane silent, the delay, chorus and reverb
   // emptied (a preset starts clean). Safe from the main loop while muted.
   inline void RequestReset() { reset_ = true; }
@@ -94,6 +104,8 @@ class Processor {
   float mute_gain_;
   volatile float mute_time_;
   volatile bool reset_;
+  bool playing_;
+  float play_gain_;      // 1 = playing, 0 = stopped
   uint8_t* delay_buffer_;
   size_t delay_buffer_size_;
   int16_t* reverb_buffer_;

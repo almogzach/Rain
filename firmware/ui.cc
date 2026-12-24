@@ -15,6 +15,8 @@ void Ui::Init(State* state, Controls* controls, uint8_t brightness,
   request_ = UI_REQUEST_NONE;
   request_slot_ = 0;
   input_peak_ = 0;
+  play_toggle_ = false;
+  playing_ = true;
   meter_cpu_ = false;
   combo_ = false;
   combo_fired_ = false;
@@ -102,6 +104,17 @@ void Ui::OnPress(int i, uint32_t now) {
     combo_ = true;
     combo_fired_ = false;
     combo_at_ = now;
+  }
+  bool play = !was_pressed_[SWITCH_FREEZE] && !combo_ &&
+      ((i == SWITCH_MODE && was_pressed_[SWITCH_LOAD]) ||
+       (i == SWITCH_LOAD && was_pressed_[SWITCH_MODE]));
+  if (play) {
+    // No screen or lane change, and no octave lock, from these presses.
+    consumed_[SWITCH_MODE] = consumed_[SWITCH_LOAD] = true;
+    play_toggle_ = true;
+    feedback_ = FEEDBACK_TOGGLE;
+    feedback_on_ = !playing_;
+    feedback_at_ = now;
   }
 }
 
@@ -296,7 +309,7 @@ void Ui::PaintInputMeter(int32_t peak, LedFrame* frame) {
 void Ui::Paint(uint32_t now, const uint32_t* note_at, float cpu_load,
                LedFrame* frame) const {
   memset(frame, 0, sizeof(*frame));
-  const uint8_t normal = brightness_;
+  uint8_t normal = brightness_;
   bool blink = (now & 127) < 64;
 
   switch (mode_) {
@@ -395,6 +408,14 @@ void Ui::Paint(uint32_t now, const uint32_t* note_at, float cpu_load,
     return;
   }
   if (PaintStep(now, frame)) return;
+
+  if (!playing_ && !state_->load_held) {
+    // Stopped: the screen's lights breathe, between 1/8 and full.
+    uint32_t t = now % kBreathTime;
+    uint32_t up = t < kBreathTime / 2 ? t : kBreathTime - t;
+    normal = static_cast<uint8_t>(
+        normal / 8 + (normal - normal / 8) * up / (kBreathTime / 2));
+  }
 
   switch (state_->screen) {
     case SCREEN_FX:

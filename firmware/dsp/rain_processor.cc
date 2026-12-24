@@ -50,6 +50,8 @@ void Processor::Init(uint8_t* delay_buffer, size_t delay_buffer_size,
   mute_gain_ = 0.0f;
   mute_time_ = 0.004f;
   reset_ = false;
+  playing_ = true;
+  play_gain_ = 1.0f;
   load_ = 0.0f;
   shed_cooldown_ = 0;
   shed_count_ = 0;
@@ -299,10 +301,14 @@ void Processor::Process(const ProcessorParams& p, const ShortFrame* input,
   // 6. Master: width, volume, tape, DJ filter, limiter.
   master_.Process(p.master, buffer_, size);
 
-  // 7. Mute ramp (flash writes), level meter, output.
+  // 7. Mute ramp (flash writes), play / stop, level meter, output.
   float level = output_level * 32767.0f;
   float mute_target = mute_ ? 0.0f : 1.0f;
   const float kMuteStep = 1.0f / (mute_time_ * kSampleRate);
+  // Play / stop: the ramp is applied squared, so the fade sounds even.
+  float play_step = playing_ ? 1.0f / (kPlayFadeTime * kSampleRate)
+                             : -1.0f / (kStopFadeTime * kSampleRate);
+  bool was_audible = play_gain_ > 0.0f;
   float peak = peak_ * 0.995f;
   for (size_t n = 0; n < size; ++n) {
     if (mute_gain_ < mute_target) {
@@ -312,14 +318,19 @@ void Processor::Process(const ProcessorParams& p, const ShortFrame* input,
       mute_gain_ -= kMuteStep;
       if (mute_gain_ < mute_target) mute_gain_ = mute_target;
     }
-    float l = buffer_[n].l * mute_gain_;
-    float r = buffer_[n].r * mute_gain_;
+    play_gain_ += play_step;
+    CONSTRAIN(play_gain_, 0.0f, 1.0f);
+    float gain = mute_gain_ * play_gain_ * play_gain_;
+    float l = buffer_[n].l * gain;
+    float r = buffer_[n].r * gain;
     float a = fabsf(l) > fabsf(r) ? fabsf(l) : fabsf(r);
     if (a > peak) peak = a;
     output[n].l = static_cast<short>(l * level);
     output[n].r = static_cast<short>(r * level);
   }
   peak_ = peak;
+  // Faded out: no old notes or echoes when it plays again.
+  if (was_audible && play_gain_ <= 0.0f) reset_ = true;
 }
 
 }  // namespace rain

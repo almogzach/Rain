@@ -8,6 +8,12 @@
 // locked at noon: the same loop of LENGTH steps repeats), above noon it
 // shuffles the locked values.
 //
+// Play and stop (beta 8): MODE + LOAD stops and starts the notes. A clock at
+// TRIG also starts them, from its first pulse, and they stop when it stops;
+// only MODE + LOAD starts the internal tempo. Stopped by hand, the generator
+// waits for the hand, whatever the clock does. Every start plays the loops
+// from their first step.
+//
 // Pure logic, run once per 1 ms block (also on the host tests).
 
 #ifndef RAIN_GENERATOR_H_
@@ -77,6 +83,16 @@ class Generator {
     reseed_ = true;
   }
 
+  // Power-on: stopped until a clock or RequestPlayToggle(). Before the audio
+  // starts (after Init, which leaves the generator playing).
+  inline void WaitForClock() {
+    playing_ = false;
+    wait_for_clock_ = true;
+  }
+  // MODE + LOAD: stop or start, at the next block. Safe from the SysTick.
+  inline void RequestPlayToggle() { toggle_ = true; }
+  inline bool playing() const { return playing_; }
+
   // One block: advances the clock, returns the note-ons of this block.
   void Process(const GeneratorParams& p, NoteEvent* events);
 
@@ -121,6 +137,8 @@ class Generator {
 
   void Reseed(uint32_t seed);
   void UpdateClock(const GeneratorParams& p);
+  void Start();
+  void Stop(bool wait_for_clock);
   Entry Draw(int lane, uint32_t step, const GeneratorParams& p);
   void MakeNote(int lane, const Entry& e, const GeneratorParams& p,
                 float step_ms, NoteEvent* event);
@@ -128,6 +146,14 @@ class Generator {
   uint32_t rng_;
   volatile bool reseed_;
   volatile uint32_t reseed_value_;
+
+  // Play / stop.
+  volatile bool toggle_;
+  volatile bool playing_;
+  bool wait_for_clock_;   // stopped, and a clock starts it (not after a stop
+                          // by hand)
+  bool wait_for_edge_;    // started by hand under a clock: from its next pulse
+  bool first_step_[kNumLanes];  // just started: the current step plays too
 
   // Clock: an integer tick count plus the phase within the tick.
   bool external_;

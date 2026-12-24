@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.1 beta 8
+
+- **Play and stop: press MODE and LOAD together.** Stopping fades everything to silence over about 2 seconds, the audio input included; the same press plays again, from the start of the loops.
+- **No autoplay.** Rain powers on quiet and waits for a clock at TRIG or for MODE + LOAD.
+- **It follows your sequencer:** a clock starts Rain from its first pulse, and when the clock stops Rain fades out, instead of going on at its own tempo. The internal tempo only starts with MODE + LOAD. A clock with long gaps (more than about two of its pulses) also stops and restarts it.
+- Stopped with MODE + LOAD, Rain stays quiet even while a clock runs, until you press again.
+- While stopped, the lights breathe slowly. Presets can be loaded and saved without a sound.
+- The factory presets are Zach's Orchestra v3 set.
+
 ## v0.1 beta 7
 
 - **TAPE saturates only when you push it.** Below a threshold the tape stage is now completely clean and at the same level at every setting; above it the sound bends softly into saturation. The threshold falls as you turn TAPE up: -6 dBFS just past zero, -12 dBFS at noon, -18 dBFS fully right, so the left half adds warmth (head loss, a little hiss) and only touches the loudest peaks, and the right half saturates more and more. Overcast's tape (used up to beta 6) had no clean zone and turned quiet sounds up by up to 6 dB.
