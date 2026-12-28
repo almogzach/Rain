@@ -259,7 +259,7 @@ cards = ('<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 
 
 how = ('<div style="display: flex; flex-direction: column; gap: 8px"><div class="h2">How it plays</div>'
        '<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 20px; font-size: 13px; line-height: 19px">'
-       '<div><b>A clock ticks.</b> Each pulse at TRIG is a tick. With no clock, <b>MODE + LOAD</b> together starts the internal tempo, and stops it.</div>'
+       '<div><b>A clock ticks.</b> Each pulse at TRIG is a tick. With no clock, press <b>MODE + LOAD</b> to play.</div>'
        '<div><b>Each lane rolls a die.</b> On every step of its rate, a lane plays a note with the chance its density sets.</div>'
        '<div><b>The note is random, in key.</b> Drawn around the lane\'s register, as far as its range allows, and snapped to the scale.</div>'
        '<div><b>Lock remembers.</b> Each lane keeps its last draws in a loop. LOCK decides how much of the loop comes back.</div>'
@@ -678,7 +678,7 @@ light_cards = ('<div style="display: grid; grid-template-columns: repeat(2, minm
     lcard(leds([G, G, (R, 'dim'), (R, 'dim')]), '<b>Sends,</b> while LOAD is held on effect pages 1–3: green = sent, dim red = out.'),
     lcard(leds([None, None, O, None]), '<b>A step</b> while a stepped knob turns, or <b>a preset</b> while FREEZE is held: light 3 orange = 7.'),
     lcard(leds([O, O, O, O]), '<b>Saved.</b> Four orange blinks after FREEZE + LOAD.'),
-    lcard(leds([G, G, G, G]), '<b>Switched on</b> (play, octave lock, reverse): two green blinks. <b>Off:</b> two red. <b>Breathing</b> lights: stopped.'),
+    lcard(leds([G, G, G, G]), '<b>On</b> (play, octaves, reverse): two green blinks. <b>Off:</b> two red. <b>Breathing:</b> stopped.'),
     lcard('<div style="width: 12px; height: 12px; border-radius: 50%; border: 2px solid #1c1b19; box-sizing: border-box"></div><span class="n" style="margin-left: 4px">Freeze light</span>',
           '<b>On</b> = the loops are held, or the FREEZE jack is high.'),
 ]))
@@ -692,7 +692,7 @@ p7 = frame('Rain %s · reference' % VER, 10,
            + '<div class="s">Turning a knob while holding LOAD or MODE cancels that button\'s tap.</div>'
            + '<div class="h2">Jacks</div>' + jacks
            + '<div class="h2">What the lights mean</div>' + light_cards
-           + '<div class="h2">At power-on</div>' + boot, gap=11)
+           + '<div class="h2">At power-on</div>' + boot, gap=8)
 pages['Reference.dc.html'] = ('10 · Buttons, jacks and lights', page('Rain manual: buttons, jacks and lights', p7))
 
 # ---------------------------------------------------------------- 8 flashing
