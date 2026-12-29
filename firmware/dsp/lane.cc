@@ -28,6 +28,19 @@ const float kHeldPostFilterGain = 2.0f;
 const float kCutoffMin = 250.0f;
 const float kCutoffMax = 14400.0f;
 
+// Stabs (beta 10): a short RELEASE turns the lane's notes into stabs, all the
+// way below kStabFull, not at all from kStabFrom up. The note is held for
+// kStabHold + kStabHoldRelease x release at most, whatever the gate says, and
+// a fast decay (~28 ms) from each strike opens the filter by up to 2 octaves
+// and lifts the level by up to 3.5 dB: a punch at the front of the note.
+const float kStabFrom = 0.30f;   // seconds
+const float kStabFull = 0.18f;
+const float kStabHold = 0.035f;
+const float kStabHoldRelease = 0.2f;
+const float kSnapDecay = 0.965f;    // per block (1 ms)
+const float kSnapOctaves = 2.0f;
+const float kSnapGain = 0.5f;
+
 void Lane::Init(float* fx_buffer, const fm::Algorithms<6>* algorithms) {
   fx_buffer_ = fx_buffer;
   memset(fx_buffer_, 0, sizeof(float) * kEnsembleBufferSize);
@@ -42,6 +55,7 @@ void Lane::Init(float* fx_buffer, const fm::Algorithms<6>* algorithms) {
   trim_ = -1.0f;
   post_gain_ = 1.0f;
   age_ = 0;
+  snap_ = 0.0f;
   latest_envelope_ = 0.0f;
   latest_voice_ = 0;
   pan_l_ = pan_r_ = -1.0f;
@@ -198,6 +212,10 @@ void Lane::Render(const LaneSoundParams& p, StereoFrame* out, size_t size) {
   // -60 dB over the release time.
   float release_coefficient = FastExp2(-9.9658f * block / (release_s * kSampleRate));
 
+  float stab = (kStabFrom - release_s) / (kStabFrom - kStabFull);
+  CONSTRAIN(stab, 0.0f, 1.0f);
+  snap_ *= kSnapDecay;
+
   const bool dx = IsDxSound(sound_);
   lane::LaneRender r;
   const float inverse_size = 1.0f / block;
@@ -205,6 +223,18 @@ void Lane::Render(const LaneSoundParams& p, StereoFrame* out, size_t size) {
   for (int v = 0; v < kLaneVoices; ++v) {
     Voice& voice = voice_[v];
     float e = voice.envelope;
+    if (voice.strike) {
+      snap_ = 1.0f;
+      if (stab > 0.0f) {
+        // Blocks are 1 ms. The cap grows without limit as stab goes to 0, so
+        // turning RELEASE up blends into notes of the full gate length.
+        float cap = 1000.0f * (kStabHold + kStabHoldRelease * release_s) /
+            (stab * stab);
+        if (static_cast<float>(voice.gate) > cap) {
+          voice.gate = static_cast<int32_t>(cap);
+        }
+      }
+    }
     switch (voice.stage) {
       case VOICE_ATTACK:
         e += attack_step;
@@ -287,13 +317,19 @@ void Lane::Render(const LaneSoundParams& p, StereoFrame* out, size_t size) {
     cutoff *= FastExp2(3.0f * p.filter_env * latest_envelope_);
     if (cutoff > kCutoffMax) cutoff = kCutoffMax;
   }
+  const float snap = stab * snap_;
+  if (snap > 0.0f) {
+    cutoff *= FastExp2(kSnapOctaves * snap);
+    if (cutoff > kCutoffMax) cutoff = kCutoffMax;
+  }
   // Pre-filter level (trim x sound fade) and post-filter level (the DX7's
   // make-up gain), both ramped across the block.
   float pre = trim_ * fade_start;
   float pre_end = trim_target * fade_;
   float pre_step = (pre_end - pre) * inverse_size;
   trim_ = trim_target;
-  float post_target = dx ? kDxPostFilterGain : kHeldPostFilterGain;
+  float post_target = (dx ? kDxPostFilterGain : kHeldPostFilterGain) *
+      (1.0f + kSnapGain * snap);
   float post = post_gain_;
   float post_step = (post_target - post_gain_) * inverse_size;
   post_gain_ = post_target;

@@ -92,7 +92,7 @@ const PresetDef kPresets[kNumPresets] = {
     { 0.85f, 1.0f, 0.65f, 1.0f, 1.0f },
     false },
   { "Tresor 3AM", 0x97056e16u, {
-      { SOUND_DX_BASS, 1, 0.0f, 0.55f, 0.72f, 0.4f, 0.62f, 6, 0, 0.001f, 1.4f },
+      { SOUND_DX_BASS, 1, 0.0f, 0.55f, 0.72f, 0.4f, 0.62f, 6, 1, 0.001f, 1.4f },
       { SOUND_DX_BASS, 14, 0.0f, 0.44f, 0.48f, 0.68f, 0.48f, 8, 1, 0.001f, 1.4f },
       { SOUND_STRINGS, -1, 0.72f, 0.58f, 0.62f, 0.45f, 0.48f, 3, 2, 0.9f, 4.5f },
       { SOUND_FM, -1, 0.82f, 0.4f, 0.32f, 0.65f, 0.84f, 5, 3, 0.001f, 3.5f } },
@@ -134,7 +134,7 @@ const PresetDef kPresets[kNumPresets] = {
     { 0.55f, 0.85f, 1.0f, 1.0f, 1.0f },
     false },
   { "Dorian Drift", 0xa8389d89u, {
-      { SOUND_DX_BASS, 0, 0.0f, 0.45f, 0.68f, 0.4f, 0.64f, 4, 0, 0.001f, 0.65f },
+      { SOUND_DX_BASS, 0, 0.0f, 0.45f, 0.68f, 0.4f, 0.64f, 4, 1, 0.001f, 0.65f },
       { SOUND_DX_EP, 23, 0.0f, 0.48f, 0.5f, 0.62f, 0.76f, 6, 1, 0.002f, 1.6f },
       { SOUND_DX_KEYS_PERC, 17, 0.0f, 0.5f, 0.46f, 0.7f, 0.85f, 7, 2, 0.001f, 1.4f },
       { SOUND_DX_KEYS_PERC, 19, 0.0f, 0.42f, 0.3f, 0.68f, 0.88f, 5, 3, 0.001f, 2.4f } },
@@ -148,7 +148,7 @@ const PresetDef kPresets[kNumPresets] = {
     { 0.0f, 0.55f, 0.75f, 1.0f, 1.0f },
     false },
   { "Kingston Dub", 0x6cc05e28u, {
-      { SOUND_DX_BASS, 5, 0.0f, 0.52f, 0.7f, 0.42f, 0.66f, 5, 0, 0.001f, 0.75f },
+      { SOUND_DX_BASS, 5, 0.0f, 0.52f, 0.7f, 0.42f, 0.66f, 5, 1, 0.001f, 0.75f },
       { SOUND_ORGAN, -1, 0.55f, 0.45f, 0.44f, 0.55f, 0.64f, 6, 1, 0.015f, 0.85f },
       { SOUND_DX_EP, 2, 0.0f, 0.45f, 0.42f, 0.68f, 0.74f, 7, 2, 0.002f, 1.6f },
       { SOUND_CHOIR, -1, 0.18f, 0.45f, 0.38f, 0.5f, 0.64f, 2, 3, 1.4f, 4.2f } },

@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.1 beta 10
+
+- **Short, punchy notes per lane: turn a lane's RELEASE down** (LOAD + TEXTURE). Below 0.3 s (about 11 o'clock) the lane plays stabs, fully from about 10 o'clock down: its notes are cut short whatever GATE says, so the other lanes keep their long notes, and each note starts with a quick opening of the filter and a little extra level. Above that, RELEASE works as before.
+- **The basses of Tresor 3AM, Dorian Drift and Kingston Dub play an octave higher.** Their DX7 sounds play below the note they are given, so much of the bass sat around 33 Hz: rumble rather than bass. Slots you saved into keep your sound.
+- A saved sound with a RELEASE under 0.3 s will play shorter than on beta 9.
+
 ## v0.1 beta 9
 
 - **Buttons ignore short contact gaps.** A button counts as let go only once its contact has stayed open for 30 ms. Before, a gap of 1 ms under a steady finger ended a LOAD hold, changed the lane, and made MODE + LOAD play and stop at once. Buttons act about 30 ms later when you let go.

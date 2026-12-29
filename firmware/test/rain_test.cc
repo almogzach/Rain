@@ -1787,6 +1787,98 @@ static void TestPlayClock() {
   CHECK(a.size() > 4 && a == b, "a locked loop starts from the top each time");
 }
 
+// One note through a lane: ms above -20 dB of its loudest 5 ms, and the
+// loudest 5 ms of its first 40 ms.
+static void MeasureNote(int sound, float release, int gate, float* ms, float* attack) {
+  static float buffer[kLaneBufferSize];
+  static poly4::fm::Algorithms<6> algorithms;
+  algorithms.Init();
+  stmlib::Random::Seed(1);
+  static Lane lane;
+  lane.Init(buffer, &algorithms);
+  LaneSoundParams p;
+  memset(&p, 0, sizeof(p));
+  p.sound = sound;
+  p.timbre = StepValue(0, 32);
+  p.character = 0.45f;
+  p.cutoff = 0.6f;
+  p.attack = 0.0f;
+  p.release = ReleaseValue(release);
+  NoteEvent e;
+  memset(&e, 0, sizeof(e));
+  e.on = true;
+  e.note = 48.0f;
+  e.velocity = 1.0f;
+  e.gate = gate;
+  lane.NoteOn(e);
+  std::vector<float> level;
+  float sum = 0.0f;
+  for (int b = 0; b < 1500; ++b) {
+    poly4::StereoFrame out[poly4::kBlockSize];
+    memset(out, 0, sizeof(out));
+    lane.Render(p, out, poly4::kBlockSize);
+    for (size_t n = 0; n < poly4::kBlockSize; ++n) {
+      sum += out[n].l * out[n].l + out[n].r * out[n].r;
+    }
+    if (b % 5 == 4) {
+      level.push_back(sqrtf(sum));
+      sum = 0.0f;
+    }
+  }
+  float peak = 0.0f;
+  *attack = 0.0f;
+  for (size_t i = 0; i < level.size(); ++i) {
+    if (level[i] > peak) peak = level[i];
+    if (i < 8 && level[i] > *attack) *attack = level[i];
+  }
+  int last = 0;
+  for (size_t i = 0; i < level.size(); ++i) if (level[i] > 0.1f * peak) last = i + 1;
+  *ms = 5.0f * last;
+}
+
+static void TestStabs() {
+  const int sounds[] = { SOUND_STRINGS, SOUND_ORGAN, SOUND_CHOIR, SOUND_FM, SOUND_DX_BASS };
+  for (int i = 0; i < 5; ++i) {
+    float ms, peak, longer, peak_longer, short_gate, unused;
+    MeasureNote(sounds[i], 0.15f, 800, &ms, &peak);
+    CHECK(ms >= 40.0f && ms <= 180.0f, "sound %d: short release, long gate: a stab (%.0f ms)", i, ms);
+    MeasureNote(sounds[i], 0.31f, 800, &longer, &peak_longer);
+    CHECK(longer >= 800.0f, "sound %d: release over 0.3 s keeps the gate (%.0f ms)", i, longer);
+    CHECK(peak > peak_longer, "sound %d: a stab hits harder (%.3f, %.3f)", i, peak, peak_longer);
+    MeasureNote(sounds[i], 0.15f, 20, &short_gate, &unused);
+    CHECK(short_gate < ms, "sound %d: a shorter gate still shortens it (%.0f ms)", i, short_gate);
+  }
+  // Turning RELEASE up through the zone only makes notes longer.
+  float previous = 0.0f;
+  for (float r = 0.03f; r < 0.34f; r += 0.02f) {
+    float ms, peak;
+    MeasureNote(SOUND_ORGAN, r, 800, &ms, &peak);
+    CHECK(ms >= previous, "release %.2f s: %.0f ms, was %.0f", r, ms, previous);
+    previous = ms;
+  }
+  // Per lane, from the panel's values: with one gate for all, only the lane
+  // with a short RELEASE plays stabs.
+  static State state;
+  FactoryPreset(4, &state);
+  state.lane[0][LANE_RELEASE] = ReleaseValue(0.15f);
+  static CalibrationData calibration;
+  calibration.pitch_offset = 66.67f;
+  calibration.pitch_scale = -84.26f;
+  static Controls controls;
+  controls.Init(&calibration, &state);
+  controls.BuildParams();
+  CHECK(fabsf(controls.processor_params().lane[0].release - ReleaseValue(0.15f)) < 0.01f &&
+        controls.processor_params().lane[1].release > ReleaseValue(0.3f),
+        "RELEASE reaches its own lane only");
+  // Factory basses that sounded at 33 Hz play an octave up.
+  const int raised[] = { 1, 4, 5 };
+  for (int i = 0; i < 3; ++i) {
+    FactoryPreset(raised[i], &state);
+    CHECK(static_cast<int>(state.lane[0][LANE_REGISTER] * kNumRegisters) == 1,
+          "preset %d: bass register", raised[i] + 1);
+  }
+}
+
 int main() {
   TestScales();
   TestGeneratorClock();
@@ -1813,6 +1905,7 @@ int main() {
   TestTape();
   TestPlayStop();
   TestPlayClock();
+  TestStabs();
   printf("%d checks, %d failures\n", checks, failures);
   return failures ? 1 : 0;
 }

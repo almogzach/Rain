@@ -117,6 +117,7 @@ class Lane {
   Voice voice_[kLaneVoices];
   uint32_t age_;
   float latest_envelope_;
+  float snap_;          // decays from 1 at each strike (stabs)
   int latest_voice_;
   float pan_l_;        // last block's pan gains (-1: none yet)
   float pan_r_;
