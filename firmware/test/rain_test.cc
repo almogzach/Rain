@@ -2056,6 +2056,105 @@ static void TestLaneVolumes() {
         c.processor_params().lane[1].volume > 0.99f, "the saved volumes are back");
 }
 
+// The steady level an effect returns for a sine at hz, over the level fed in.
+static float EffectGain(int fx, float hz, float tone) {
+  static uint8_t delay_buffer[96000];
+  static int16_t reverb_buffer[poly4::kPlateBufferSize];
+  static int16_t predelay_buffer[poly4::kPredelaySize];
+  static float chorus_buffer[2 * poly4::kChorusBufferSize];
+  static poly4::TapeDelay delay;
+  static poly4::Chorus chorus;
+  static poly4::PlateReverb reverb;
+  delay.Init(delay_buffer, sizeof(delay_buffer));
+  chorus.Init(chorus_buffer);
+  reverb.Init(reverb_buffer, predelay_buffer);
+  poly4::DelayParams d = { 8000.0f, 0.0f, 0.0f, 1.0f, tone, false, false };
+  poly4::ChorusParams c = { 0.3f, 0.0f, tone, 0, 1.0f };
+  poly4::ReverbParams r;
+  r.decay = 0.3f;
+  r.predelay = 0.0f;
+  r.tone = tone;
+  r.modulation = 0.0f;
+  r.freeze = false;
+  double in = 0.0, out = 0.0;
+  int t = 0;
+  for (int b = 0; b < 4000; ++b) {
+    poly4::StereoFrame io[kBlockSize], wet[kBlockSize];
+    for (size_t n = 0; n < kBlockSize; ++n, ++t) {
+      io[n].l = io[n].r = 0.2f * sinf(6.2831853f * fmodf(hz * t / 32000.0f, 1.0f));
+      if (b >= 2000) in += 2.0f * io[n].l * io[n].l;
+    }
+    if (fx == 0) delay.Process(d, io, kBlockSize);
+    if (fx == 1) chorus.Process(c, io, kBlockSize);
+    if (fx == 2) reverb.Process(r, io, wet, kBlockSize);
+    const poly4::StereoFrame* w = fx == 2 ? wet : io;
+    for (size_t n = 0; n < kBlockSize; ++n) {
+      if (b >= 2000) out += w[n].l * w[n].l + w[n].r * w[n].r;
+    }
+  }
+  return sqrtf(out / in);
+}
+
+static void TestLowCut() {
+  const char* kEffect[3] = { "delay", "chorus", "reverb" };
+  // One pole at 120 Hz: -8 dB at 50 Hz; two at 180 Hz: -22 dB. The reverb's
+  // response to a sine is uneven, so it is averaged over a few.
+  const float limit[3] = { 0.45f, 0.45f, 0.2f };
+  for (int fx = 0; fx < 3; ++fx) {
+    for (int i = 0; i < 2; ++i) {
+      float tone = i ? 0.5f : 0.3f;
+      float low = 0.0f, mid = 0.0f;
+      for (int k = 0; k < 4; ++k) {
+        low += EffectGain(fx, 44.0f + 4.0f * k, tone);
+        mid += EffectGain(fx, 560.0f + 37.0f * k, tone);
+      }
+      CHECK(low < limit[fx] * mid, "%s, tone %.1f: 50 Hz kept out (%.3f of %.3f)",
+            kEffect[fx], tone, low, mid);
+      CHECK(mid > 0.5f, "%s, tone %.1f: the mids pass (%.3f)", kEffect[fx], tone, mid);
+    }
+  }
+}
+
+static void TestFmDc() {
+  // The FM's warmest timbre: no DC, and nothing left in the pauses.
+  static float buffer[kLaneBufferSize];
+  static poly4::fm::Algorithms<6> algorithms;
+  algorithms.Init();
+  for (int seed = 1; seed <= 6; ++seed) {
+    stmlib::Random::Seed(seed);
+    static Lane lane;
+    lane.Init(buffer, &algorithms);
+    LaneSoundParams p;
+    memset(&p, 0, sizeof(p));
+    p.sound = SOUND_FM;
+    p.volume = kLaneVolumeNoon;
+    p.character = 0.5f;
+    p.cutoff = 1.0f;
+    p.release = ReleaseValue(0.5f);
+    NoteEvent e;
+    memset(&e, 0, sizeof(e));
+    e.on = true;
+    e.note = 72.0f;
+    e.velocity = 1.0f;
+    e.gate = 1000;
+    lane.NoteOn(e);
+    double sum = 0.0, square = 0.0;
+    for (int b = 0; b < 900; ++b) {
+      poly4::StereoFrame out[kBlockSize];
+      memset(out, 0, sizeof(out));
+      lane.Render(p, out, kBlockSize);
+      if (b < 200) continue;
+      for (size_t n = 0; n < kBlockSize; ++n) {
+        sum += out[n].l;
+        square += out[n].l * out[n].l;
+      }
+    }
+    double count = 700.0 * kBlockSize;
+    double dc = fabs(sum / count) / sqrt(square / count);
+    CHECK(dc < 0.02, "FM, seed %d: DC %.4f of the level", seed, dc);
+  }
+}
+
 int main() {
   TestScales();
   TestGeneratorClock();
@@ -2084,6 +2183,8 @@ int main() {
   TestPlayClock();
   TestStabs();
   TestLaneVolumes();
+  TestLowCut();
+  TestFmDc();
   printf("%d checks, %d failures\n", checks, failures);
   return failures ? 1 : 0;
 }

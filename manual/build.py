@@ -8,7 +8,7 @@ import json, os, random, re, datetime
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'project')
 os.makedirs(OUT, exist_ok=True)
 
-VER = 'v0.1 beta 11'
+VER = 'v0.1 beta 12'
 NPAGES = 11
 GREEN, ORANGE, RED = '#2F9E61', '#D9822B', '#D64545'
 TINT = {GREEN: '#DDEFE4', ORANGE: '#F6E3CF', RED: '#F7DEDB'}
@@ -706,7 +706,7 @@ flash = ('<div style="display: flex; flex-direction: column"><div style="border-
     fstep(1, 'Cable from a phone or computer to <b>IN L</b>; no Bluetooth, no EQ, notifications off. Play the WAV file itself, not a copy from a chat app.'),
     fstep(2, '<b>Set the level:</b> hold <b>MODE</b> at power-on and play the WAV. Turn the volume for <b>green, green, orange</b>, no red. Power off.', [G, G, O, None]),
     fstep(3, 'Hold <b>FREEZE</b> at power-on. The FREEZE light blinks: waiting (no level shown until data arrives).'),
-    fstep(4, 'Play <b>Rain v0.1-beta11 firmware.wav</b> (2 min) from the start, same volume.', [G, G, O, None]),
+    fstep(4, 'Play <b>Rain v0.1-beta12 firmware.wav</b> (2 min) from the start, same volume.', [G, G, O, None]),
     fstep(5, 'The module restarts by itself: a <b>red fill, then green flashes</b> = Rain is in.', [G, G, G, G]),
     fstep('!', 'Four <b>red</b> blinks = a packet was lost (level, noise or a glitch). Press FREEZE, check the level, play again from the start.', [R, R, R, R], bad=True),
 ]))

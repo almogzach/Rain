@@ -9,7 +9,10 @@
 #  - the ensemble / rotary stage moves out of Render() into PostProcess(),
 #    which the lane calls after its (mono) Juno filter;
 #  - the Choir's formant bank runs on one channel (a lane's voice is mono
-#    until it is panned): the same formants, half the cost.
+#    until it is panned): the same formants, half the cost;
+#  - the FM's tone goes through a 10 Hz DC blocker ahead of the note's gain
+#    (beta 12): its 1:1 stack carries DC, which thumped as notes started and
+#    stopped. (Overcast's own FM still has it.)
 import re
 
 src = open('poly4/dsp/engines.h').read()
@@ -39,6 +42,18 @@ sub('      for (int c = 0; c < 2; ++c) {\n        float s = 0.12f * x[c];',
     '      for (int c = 0; c < 1; ++c) {\n        float s = 0.12f * x[c];', 1)
 sub('        y[c] = s;\n      }\n',
     '        y[c] = s;\n      }\n      y[1] = y[0];\n', 1)
+
+# FM: DC blocker, per voice.
+sub('        s *= 0.5f * g[v];\n        g[v] += r.gain_increment[v];\n',
+    '        float ac = s - dc_x_[v] + DcBlocker::coefficient() * dc_y_[v];\n'
+    '        dc_x_[v] = s;\n        dc_y_[v] = ac;\n'
+    '        s = 0.5f * g[v] * ac;\n        g[v] += r.gain_increment[v];\n', 1)
+sub('      lfo_phase_[v] = stmlib::Random::GetFloat();\n',
+    '      lfo_phase_[v] = stmlib::Random::GetFloat();\n'
+    '      dc_x_[v] = dc_y_[v] = 0.0f;\n', 1)
+sub('  float lfo_phase_[kLaneVoices];\n',
+    '  float lfo_phase_[kLaneVoices];\n'
+    '  float dc_x_[kLaneVoices];\n  float dc_y_[kLaneVoices];\n', 1)
 
 ENSEMBLE_POST = '''  // Rain: the ensemble runs after the lane's filter.
   void PostProcess(const float* mono, StereoFrame* out, size_t size) {

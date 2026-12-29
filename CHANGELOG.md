@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.1 beta 12
+
+- **Clearer effects.** The reverb, delay and chorus no longer take in deep bass (below about 180 Hz in the reverb, 120 Hz in the delay and chorus), so it stops piling up in the tails. The lanes themselves keep all their bass. Every sound with effects changes a little, saved slots and the audio input included. A TONE already set further right than that works as before.
+- **Fixed: the FM engine carried a rumble below hearing** (DC) with TIMBRE near fully left: up to 20% of its energy, thumping as notes started and stopped.
+- **Glass Cathedral** (preset 1): less reverb, matched in loudness; its effects were louder than its notes.
+- **Hyperion Arps** (preset 7): the pad on lane 2 plays an octave higher; it sounded an octave under its register.
+- Slots you saved into keep their settings.
+
 ## v0.1 beta 11
 
 - **A volume for each lane.** On the master page (the fourth green light), hold LOAD and turn POSITION, SIZE, DENSITY or TEXTURE for lane 1, 2, 3 or 4. Noon is the lane as it is, fully left is silent, fully right is +6 dB. The lane's echoes, chorus and reverb follow its volume.

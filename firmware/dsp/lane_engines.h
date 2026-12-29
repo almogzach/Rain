@@ -506,6 +506,7 @@ class FmEngine {
         previous_modulator_[v][k] = 0.0f;
       }
       lfo_phase_[v] = stmlib::Random::GetFloat();
+      dc_x_[v] = dc_y_[v] = 0.0f;
     }
     ensemble_.Init(ensemble_buffer);
   }
@@ -564,7 +565,10 @@ class FmEngine {
           int32_t pm = static_cast<int32_t>(index[v][k] * mod * 4294967296.0f);
           s += weight[k] * Sine(carrier_phase_[v][k] + static_cast<uint32_t>(pm));
         }
-        s *= 0.5f * g[v];
+        float ac = s - dc_x_[v] + DcBlocker::coefficient() * dc_y_[v];
+        dc_x_[v] = s;
+        dc_y_[v] = ac;
+        s = 0.5f * g[v] * ac;
         g[v] += r.gain_increment[v];
         l += s * r.pan_l[v];
         rr += s * r.pan_r[v];
@@ -588,6 +592,8 @@ class FmEngine {
   uint32_t modulator_phase_[kLaneVoices][2];
   float previous_modulator_[kLaneVoices][2];
   float lfo_phase_[kLaneVoices];
+  float dc_x_[kLaneVoices];
+  float dc_y_[kLaneVoices];
   Ensemble ensemble_;
 };
 

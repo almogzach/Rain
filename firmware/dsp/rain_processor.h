@@ -12,7 +12,7 @@
 
 #include "stmlib/stmlib.h"
 
-#include "poly4/dsp/chorus.h"
+#include "rain/dsp/rain_chorus.h"
 #include "poly4/dsp/plate_reverb.h"
 #include "poly4/dsp/tape_delay.h"
 #include "rain/dsp/lane.h"
