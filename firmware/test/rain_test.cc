@@ -743,8 +743,8 @@ static void TestSendLights() {
         "reverb page + LOAD: lane 1 out, others green");
   s.fx_page = 3;
   ui.Paint(t, notes, 0.3f, &frame);
-  CHECK(frame.green[3] > 0 && frame.green[0] == 0 && frame.red[0] == 0,
-        "master page + LOAD: just the page light");
+  CHECK(frame.green[3] > 2 * frame.green[0] && frame.green[0] > 0 && frame.red[0] == 0,
+        "master page + LOAD: the page light, the others glow");
   for (int i = 0; i < 50; ++i) ui.Tick(t++, up);
 }
 
@@ -899,7 +899,7 @@ static void TestBrowse() {
   CHECK(slot == 6, "POSITION to 0.92: slot 7 (%d)", slot + 1);
   CHECK(frame.red[2] > 0 && frame.green[2] > 0 && frame.green[0] == 0, "light 3 orange");
   CHECK(s.lane[0][LANE_DENSITY] == density, "the density did not move");
-  tick(up, 30);
+  tick(up, 50);
   CHECK(ui.TakeRequest() == UI_REQUEST_LOAD_PRESET && ui.request_slot() == 6 && !s.hold,
         "release: load preset 7, the loop hold untouched");
   ui.Paint(t, notes, 0.3f, &frame);
@@ -925,17 +925,17 @@ static void TestBrowse() {
   for (int b = 0; b < 100; ++b) { SetKnob(&raw, KNOB_POSITION, 0.6f + 0.3f * b / 100.0f); tick(freeze, 1); }
   tick(freeze, 50);
   CHECK(c.browse_slot() == 6, "back on 7 (%d)", c.browse_slot() + 1);
-  tick(up, 30);
+  tick(up, 50);
   CHECK(ui.TakeRequest() == UI_REQUEST_NONE && !s.hold, "back where it started: nothing");
   // FREEZE taps and holds still work.
-  tick(freeze, 80); tick(up, 30);
+  tick(freeze, 80); tick(up, 50);
   CHECK(s.hold, "FREEZE tap: hold");
-  tick(freeze, 80); tick(up, 30);
+  tick(freeze, 80); tick(up, 50);
   CHECK(!s.hold, "FREEZE tap: released");
   bool reverse = s.reverse;
   tick(freeze, 1200);
   CHECK(s.reverse == reverse, "reverse waits for the release");
-  tick(up, 30);
+  tick(up, 50);
   CHECK(s.reverse != reverse && !s.hold, "FREEZE held 1 s: reverse");
   tick(up, 900);  // past the toggle blinks
   // FREEZE + LOAD after a browse: save into the browsed slot.
@@ -948,10 +948,10 @@ static void TestBrowse() {
   ui.Paint(t, notes, 0.3f, &frame);
   CHECK(frame.green[0] > 0 && frame.red[0] == 0, "FREEZE + LOAD: the target slot shows");
   CHECK(ui.TakeRequest() == UI_REQUEST_NONE, "nothing while both are held");
-  tick(freeze, 20);
+  tick(freeze, 50);
   CHECK(ui.TakeRequest() == UI_REQUEST_SAVE_PRESET && ui.request_slot() == 0,
         "LOAD let go: save into slot 1");
-  tick(up, 30);
+  tick(up, 50);
   CHECK(ui.TakeRequest() == UI_REQUEST_NONE && s.lane_index == 0, "FREEZE let go: nothing more");
   // FREEZE + LOAD held 3 s: factory restore of the current slot, red fill.
   s.preset = 3;
@@ -964,7 +964,7 @@ static void TestBrowse() {
   tick(both, 1100);
   CHECK(ui.TakeRequest() == UI_REQUEST_RESTORE_PRESET && ui.request_slot() == 3,
         "3 s: restore slot 4");
-  tick(up, 30);
+  tick(up, 50);
   CHECK(ui.TakeRequest() == UI_REQUEST_NONE && s.lane_index == 0,
         "release after a restore: nothing, no lane change");
 }
@@ -1345,14 +1345,145 @@ static void TestInputMeter() {
   uint32_t t = 0;
   for (int i = 0; i < 200; ++i) ui.Tick(t++, up);   // MODE from power-on let go
   for (int i = 0; i < 60; ++i) ui.Tick(t++, load);
-  for (int i = 0; i < 30; ++i) ui.Tick(t++, up);
+  for (int i = 0; i < 50; ++i) ui.Tick(t++, up);
   ui.set_input_peak(0);
   ui.Paint(t, notes, 0.6f, &frame);
   CHECK(frame.red[1] == 255 && frame.green[1] == 255 && frame.red[3] == 0 && frame.green[3] == 0,
         "LOAD: the CPU meter, 60%% (orange, two and a half lights)");
   for (int i = 0; i < 60; ++i) ui.Tick(t++, mode);
-  for (int i = 0; i < 30; ++i) ui.Tick(t++, up);
+  for (int i = 0; i < 50; ++i) ui.Tick(t++, up);
   CHECK(ui.mode() == UI_MODE_NORMAL, "MODE: play");
+}
+
+// Beta 9: buttons through the module's own debouncer (clouds::Switches: eight
+// 1 ms readings, all closed = pressed, starting out open), with contacts that
+// open for a moment under a steady finger.
+struct ButtonRig {
+  State s;
+  CalibrationData cal;
+  Controls c;
+  Ui ui;
+  uint8_t readings[SWITCH_LAST];
+  uint32_t t;
+  int play_toggles;
+
+  ButtonRig(bool load_at_boot, bool mode_at_boot) {
+    DefaultState(&s);
+    cal.pitch_offset = 66.67f;
+    cal.pitch_scale = -84.26f;
+    for (int i = 0; i < clouds::ADC_CHANNEL_LAST; ++i) cal.offset[i] = 0.505f;
+    c.Init(&cal, &s);
+    ui.Init(&s, &c, 200, load_at_boot, mode_at_boot, BOOT_OK, 0);
+    memset(readings, 0xff, sizeof(readings));
+    t = 0;
+    play_toggles = 0;
+  }
+  void Run(int ms, bool mode, bool load, bool freeze) {
+    bool closed[SWITCH_LAST] = { mode, load, freeze };
+    bool pressed[SWITCH_LAST];
+    for (int n = 0; n < ms; ++n) {
+      for (int i = 0; i < SWITCH_LAST; ++i) {
+        readings[i] = (readings[i] << 1) | (closed[i] ? 0 : 1);
+        pressed[i] = readings[i] == 0;
+      }
+      ui.Tick(t++, pressed);
+      if (ui.TakePlayToggle()) ++play_toggles;
+    }
+  }
+};
+
+static void TestContactGaps() {
+  // LOAD held on the lanes: a gap neither ends the hold nor changes lane.
+  for (int gap = 1; gap < 30; ++gap) {
+    ButtonRig r(false, false);
+    r.Run(1500, false, false, false);
+    r.Run(200, false, true, false);
+    bool held = r.s.load_held;
+    r.Run(gap, false, false, false);
+    held = held && r.s.load_held;
+    for (int i = 0; i < 200; ++i) {
+      r.Run(1, false, true, false);
+      held = held && r.s.load_held;
+    }
+    CHECK(held && r.s.lane_index == 0, "LOAD held through a %d ms gap", gap);
+    r.Run(60, false, false, false);
+    CHECK(!r.s.load_held && r.s.lane_index == 1, "%d ms gap: one lane on release", gap);
+  }
+  // Two quick taps, 60 ms apart, are still two.
+  ButtonRig q(false, false);
+  q.Run(1500, false, false, false);
+  q.Run(60, false, true, false);
+  q.Run(60, false, false, false);
+  q.Run(60, false, true, false);
+  q.Run(60, false, false, false);
+  CHECK(q.s.lane_index == 2, "two quick taps: two lanes on (%d)", q.s.lane_index);
+  // MODE + LOAD with a chattering LOAD: one play / stop.
+  ButtonRig p(false, false);
+  p.Run(1500, false, false, false);
+  p.Run(100, true, false, false);
+  for (int i = 0; i < 5; ++i) {
+    p.Run(40, true, true, false);
+    p.Run(1 + 4 * i, true, false, false);
+  }
+  p.Run(40, true, true, false);
+  p.Run(60, false, false, false);
+  CHECK(p.play_toggles == 1 && p.s.screen == SCREEN_LANES && p.s.lane_index == 0,
+        "MODE + LOAD, noisy contact: one toggle (%d)", p.play_toggles);
+  // FREEZE + LOAD with a gap: no early save on the way to the restore.
+  ButtonRig f(false, false);
+  f.Run(1500, false, false, false);
+  f.Run(500, false, true, true);
+  f.Run(5, false, false, true);
+  f.Run(500, false, true, true);
+  CHECK(f.ui.TakeRequest() == UI_REQUEST_NONE, "FREEZE + LOAD, a gap: no save yet");
+  f.Run(60, false, false, false);
+  CHECK(f.ui.TakeRequest() == UI_REQUEST_SAVE_PRESET, "let go: one save");
+}
+
+static void TestPressLight() {
+  ButtonRig r(false, false);
+  r.Run(1500, false, false, false);
+  uint32_t notes[kNumLanes] = { 0, 0, 0, 0 };
+  LedFrame f;
+  const int screens[] = { SCREEN_LANES, SCREEN_GENERATOR, SCREEN_FX };
+  for (int k = 0; k < 3; ++k) {
+    r.s.screen = screens[k];
+    r.s.fx_page = 3;
+    r.Run(10, false, true, false);
+    r.ui.Paint(r.t, notes, 0.3f, &f);
+    int lit = 0;
+    for (int i = 0; i < 4; ++i) lit += f.red[i] >= 60 || f.green[i] >= 60;
+    CHECK(lit == 4, "screen %d: four lights 10 ms after LOAD (%d)", k, lit);
+    r.Run(1600, false, true, false);
+    r.ui.Paint(r.t, notes, 0.3f, &f);
+    lit = 0;
+    for (int i = 0; i < 4; ++i) lit += f.red[i] >= 60 || f.green[i] >= 60;
+    CHECK(lit == 4, "screen %d: still lit while held", k);
+    r.Run(60, false, false, false);
+    r.ui.Paint(r.t, notes, 0.3f, &f);
+    lit = 0;
+    for (int i = 0; i < 4; ++i) lit += f.red[i] >= 60 || f.green[i] >= 60;
+    CHECK(lit < 4, "screen %d: back to normal when let go", k);
+  }
+}
+
+// The level meter for updates stays on however briefly MODE is held at
+// power-on, and the calibration waits for a real LOAD press.
+static void TestPowerOnHolds() {
+  const int holds[] = { 1, 5, 20, 300, 1000, 3000 };
+  for (int ms : holds) {
+    ButtonRig m(false, true);
+    m.Run(ms, true, false, false);
+    m.Run(500, false, false, false);
+    CHECK(m.ui.mode() == UI_MODE_DIAGNOSTICS, "power-on + MODE %d ms: the meter stays", ms);
+    m.Run(100, true, false, false);
+    m.Run(100, false, false, false);
+    CHECK(m.ui.mode() == UI_MODE_NORMAL, "then MODE: play");
+    ButtonRig l(true, false);
+    l.Run(ms, false, true, false);
+    l.Run(500, false, false, false);
+    CHECK(l.ui.mode() == UI_MODE_CALIBRATION_1, "power-on + LOAD %d ms: waits for C1", ms);
+  }
 }
 
 // The master tape (beta 7): unity gain and no distortion below its threshold
@@ -1676,6 +1807,9 @@ int main() {
   TestPresetChange();
   TestSendMatrix();
   TestInputMeter();
+  TestContactGaps();
+  TestPressLight();
+  TestPowerOnHolds();
   TestTape();
   TestPlayStop();
   TestPlayClock();

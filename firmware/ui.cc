@@ -30,6 +30,14 @@ void Ui::Init(State* state, Controls* controls, uint8_t brightness,
     press_time_[i] = now;
     knob_travel_at_press_[i] = 0.0f;
   }
+  for (int i = 0; i < SWITCH_LAST; ++i) {
+    held_[i] = false;
+    open_ticks_[i] = 0;
+  }
+  // Held through power-on: the debouncer starts out open, which must not
+  // count as letting go (that ended the level meter at once).
+  held_[SWITCH_LOAD] = load_held_at_boot;
+  held_[SWITCH_MODE] = mode_held_at_boot && !load_held_at_boot;
   feedback_ = FEEDBACK_NONE;
   feedback_on_ = false;
   feedback_at_ = 0;
@@ -49,7 +57,18 @@ void Ui::Init(State* state, Controls* controls, uint8_t brightness,
   mode_until_ = now + (boot == BOOT_IMAGE_ERROR ? kImageErrorTime : kSplashTime);
 }
 
-void Ui::Tick(uint32_t now, const bool* pressed) {
+void Ui::Tick(uint32_t now, const bool* debounced) {
+  // A worn or dirty contact can open for some ms under a steady finger: a
+  // button is only let go once it has stayed open for kReleaseTime.
+  for (int i = 0; i < SWITCH_LAST; ++i) {
+    if (debounced[i]) {
+      held_[i] = true;
+      open_ticks_[i] = 0;
+    } else if (held_[i] && ++open_ticks_[i] >= kReleaseTime) {
+      held_[i] = false;
+    }
+  }
+  const bool* pressed = held_;
   if ((mode_ == UI_MODE_SPLASH || mode_ == UI_MODE_CALIBRATION_DONE ||
        mode_ == UI_MODE_PANIC) && static_cast<int32_t>(now - mode_until_) >= 0) {
     mode_ = UI_MODE_NORMAL;
@@ -306,6 +325,17 @@ void Ui::PaintInputMeter(int32_t peak, LedFrame* frame) {
   }
 }
 
+// LOAD is down: the lights that are off glow in the screen's color, from the
+// press until it is let go.
+void Ui::PaintLoadHeld(LedFrame* frame, int group) const {
+  if (!state_->load_held) return;
+  for (int i = 0; i < 4; ++i) {
+    if (frame->red[i] == 0 && frame->green[i] == 0) {
+      SetColor(frame, i, group, brightness_ / 3);
+    }
+  }
+}
+
 void Ui::Paint(uint32_t now, const uint32_t* note_at, float cpu_load,
                LedFrame* frame) const {
   memset(frame, 0, sizeof(*frame));
@@ -437,11 +467,13 @@ void Ui::Paint(uint32_t now, const uint32_t* note_at, float cpu_load,
         return;
       }
       SetColor(frame, state_->fx_page & 3, 0, normal);
+      PaintLoadHeld(frame, 0);
       return;
     case SCREEN_GENERATOR:
       for (int l = 0; l < kNumLanes; ++l) {
         bool flash = now - note_at[l] < kNoteFlashTime;
-        SetColor(frame, l, 2, flash ? normal : normal / 6);
+        SetColor(frame, l, 2, flash ? normal :
+                 (state_->load_held ? normal / 2 : normal / 6));
       }
       return;
     default:
@@ -456,6 +488,7 @@ void Ui::Paint(uint32_t now, const uint32_t* note_at, float cpu_load,
           }
         }
       }
+      PaintLoadHeld(frame, 1);
       return;
   }
 }

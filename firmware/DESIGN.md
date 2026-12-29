@@ -6,7 +6,7 @@ It is a sibling of [Overcast](https://github.com/almogzach/overcast) and reuses 
 
 ## Flashing
 
-Same as Overcast: hold FREEZE while powering on, then play `Rain v0.1-beta8 firmware.wav` into IN L. Set the level first with the level meter (power-on + MODE, below): green, green, orange, never red. In the input simulation (`test/flash_sweep.py`) the WAV decodes from about -30 to +6 dBFS; above 0 dBFS the input clips and an update may fail.
+Same as Overcast: hold FREEZE while powering on, then play `Rain v0.1-beta9 firmware.wav` into IN L. Set the level first with the level meter (power-on + MODE, below): green, green, orange, never red. In the input simulation (`test/flash_sweep.py`) the WAV decodes from about -30 to +6 dBFS; above 0 dBFS the input clips and an update may fail.
 
 - Calibration (sector 1) is shared with stock Clouds and Overcast.
 - Overcast's saved sounds are not loaded. Rain starts with its eight factory presets, and its first save (FREEZE + LOAD) erases Overcast's save sector.
@@ -110,12 +110,12 @@ STEPS keeps the whole scale over the first fifth of its travel, then drops notes
 
 - MODE: tap to go lanes → generator → FX 1 → 2 → 3 → 4 → generator. Hold 1.5 s to switch PITCH to octaves.
 - MODE + LOAD: play / stop (two green blinks: playing; two red: stopped).
-- LOAD: tap to go back to the lanes, or to the next lane.
+- LOAD: tap to go back to the lanes, or to the next lane (when it is let go). While it is down all four lights glow in the screen's color; on effect pages 1-3 they show the sends (beta 9).
 - FREEZE: tap to hold the loop (FREEZE light on). Hold 1 s and let go to turn the reverse delay on or off.
 - FREEZE held + POSITION: browse the 8 presets (beta 4, below). Let go of FREEZE to load the one shown.
 - FREEZE + LOAD: save into the preset (the one browsed to, or the current one), when either button is let go. Hold both 3 s (the lights fill red from 1 s): that slot goes back to its factory preset and plays.
 - Power-on + LOAD: V/OCT calibration, as on Overcast.
-- Power-on + MODE: level meter for updates. The lights show the audio at IN with the stock bootloader's own meter (clouds::Meter, its lut_db scale and PaintBar: light 1 fills from -24 to -18 dB, light 2 to -12, light 3 orange to -6, light 4 red to 0). Aim for green, green, orange. The bootloader shows its meter only once a packet has decoded, so it can't be used to set the level. LOAD: CPU meter; MODE: play.
+- Power-on + MODE: level meter for updates. The lights show the audio at IN with the stock bootloader's own meter (clouds::Meter, its lut_db scale and PaintBar: light 1 fills from -24 to -18 dB, light 2 to -12, light 3 orange to -6, light 4 red to 0). Aim for green, green, orange. The bootloader shows its meter only once a packet has decoded, so it can't be used to set the level. LOAD: CPU meter; MODE: play. The meter stays on after MODE is let go, however soon (beta 9; before, letting go within 1.5 s closed it).
 
 **Jacks:**
 
@@ -176,6 +176,7 @@ Effects: a dotted delay (1.5 ticks) on the keys, a long plate on everything (ret
 - `generator.*`: clock, lanes, scales (`scales.h`), lock loop (seeded per preset). `state.*`: panel state, saved record (magic 0xd5; Overcast's is 0xb7), the preset bank (magic 0xd6). `presets.*`: the eight factory presets. `settings.*`: the slots (`PresetSlots`, also in the host tests) and flash.
 - **Gain staging (beta 6):** the held engines enter the lane filter 6 dB lower and get it back after the filter (`kHeldTrimDb`, `kHeldPostFilterGain`); the DX7 lanes keep Overcast's -4.4 dB before, +18 dB after. The filter's input saturator stays below 1% on every engine.
 - **Master (beta 7):** `dsp/rain_master.h` is Overcast's master with a new tape stage: `KneeClip(x · drive, 0.5) / drive`, drive 2^(2·TAPE) (0 to +12 dB). Unity gain and exactly linear below 0.5 / drive (-6 dBFS just past 0, -12 at noon, -18 fully right), soft saturation above it up to a ceiling 6 dB higher; then Overcast's head loss (16 kHz → 6 kHz) and hiss (up to -66 dBFS). `TestTape` checks the level, the clean zone and the saturation. Overcast's tape (a cubic clipper with makeup gain) distorted at every level and turned quiet signals up by up to 6 dB.
+- **Buttons (beta 9):** `Ui::Tick` bridges contact gaps: a button is let go after 37 ms of open debounced readings (`kReleaseTime`), so gaps under 30 ms are ignored. `clouds::Switches::pressed()` alone drops at the first open reading. `TestContactGaps` runs the panel through the same debouncer.
 - **Play / stop (beta 8):** the state lives in `Generator` (`Start`, `Stop`), so notes start on the exact block of a clock pulse. `Ui` detects MODE + LOAD, the SysTick hands it to `Generator::RequestPlayToggle()`, and the audio block passes `playing()` on to `Processor::set_playing()`, which has its own gain: a preset change or a save uses the mute and must not un-silence a stopped module. `Generator::Init` and `Processor::Init` leave both playing (render and test tools); `rain.cc` calls `WaitForClock()` and `StartStopped()`. `TestPlayStop` runs the whole path as `rain.cc` wires it.
 - `dsp/lane_engines.h` is generated from Overcast's `poly4/dsp/engines.h` by `tools/fork_engines.py`. It is the same DSP, with one voice per lane, the ensemble/rotary moved after the lane filter, and the Choir's formants on one channel. `dsp/lane_dx.h` is Overcast's DX7 engine for a lane. `dsp/mono_juno_filter.h` is Overcast's Juno filter on one channel.
 - `dsp/rain_processor.*`: lanes + input → four buses in one pass (dry, delay, chorus, reverb sends) → tape delay (fully wet, 1.0 s here) → chorus (fully wet; echoes join its bus) → plate (wet; echoes and chorus join) → dry + returns × global dry/wet, × 0.768 (keeps beta 2's level) → master. Functions are aligned to 16 bytes (`-falign-functions=16`): without it, where the linker put the DX7 and delay loops moved the estimate by up to 8%.
@@ -187,7 +188,7 @@ Effects: a dotted delay (1.5 ticks) on the keys, a long plate on everything (ret
 
 Build: `./build.sh` at the repository root. Tests, from `eurorack/` (after a build, which links `rain` and `poly4` there):
 
-- `bash rain/test/build_host.sh rain_test` (457 checks);
+- `bash rain/test/build_host.sh rain_test` (546 checks);
 - `bash rain/test/build_probes.sh && python3 rain/test/preset_check.py` (preset loudness and distortion), `python3 rain/test/flash_sweep.py build/rain/rain.wav build/rain/rain_final.bin` (update WAV robustness);
 - `python3 rain/test/main_loop_check.py build/rain/rain.elf` after every build: the main loop must re-read the panel's requests (`ui.h`'s `request_` is volatile; without it, betas 1–4 never saved or loaded);
 - `bash rain/test/build_host.sh render`, then `build/rain_test/render out.wav --demo` (audition), `--preset N` (one preset) or `--presets` (all eight, `seconds` each);

@@ -1,6 +1,7 @@
 // Rain — buttons and LEDs (MIT License). Pure logic, as Overcast's UiLogic.
 //
-//  LOAD tap             back to the lanes (orange), then next lane
+//  LOAD tap             back to the lanes (orange), then next lane (as it is
+//                       let go); while it is down, all four lights glow
 //  LOAD held + knob     lane: rate, register, attack, release, sound
 //                       generator: tempo, dynamics, gate, scatter, filter env
 //                       delay page: delay send of lanes 1-4, audio input
@@ -89,6 +90,10 @@ struct LedFrame {
 
 const uint32_t kFreezeHold = 1000;
 const uint32_t kLongHold = 1500;
+// A button counts as let go once its debounced reading has been open this
+// long (ms). The debouncer needs 8 closed readings to say "pressed" again, so
+// a contact gap of g ms reads as open for g + 7: gaps under 30 ms are ignored.
+const uint32_t kReleaseTime = 37;
 const uint32_t kStepShowTime = 1200;
 const uint32_t kSplashTime = 1100;
 const uint32_t kImageErrorTime = 3000;
@@ -141,6 +146,7 @@ class Ui {
   void OnTap(int i, uint32_t now);
   void OnFreezeRelease(uint32_t now);
   void UpdateCombo(uint32_t now, const bool* pressed);
+  void PaintLoadHeld(LedFrame* frame, int group) const;
   bool Browsed() const;
   int TargetSlot() const;
   void Request(UiRequest r, int slot);
@@ -169,6 +175,8 @@ class Ui {
   bool combo_fired_;
   uint32_t combo_at_;
 
+  bool held_[SWITCH_LAST];           // pressed, short contact gaps bridged
+  uint32_t open_ticks_[SWITCH_LAST];
   bool was_pressed_[SWITCH_LAST];
   bool consumed_[SWITCH_LAST];
   bool long_fired_[SWITCH_LAST];

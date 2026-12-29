@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.1 beta 9
+
+- **Buttons ignore short contact gaps.** A button counts as let go only once its contact has stayed open for 30 ms. Before, a gap of 1 ms under a steady finger ended a LOAD hold, changed the lane, and made MODE + LOAD play and stop at once. Buttons act about 30 ms later when you let go.
+- **LOAD lights up as you press it.** While LOAD is down, all four lights glow in the screen's color. The effect pages 1-3 show the sends, as before.
+- **Fixed: the level meter for updates could close by itself.** Hold MODE at power-on: if you let go within 1.5 s the meter vanished and Rain started. It now stays until you press MODE again. The same fix for power-on + LOAD: letting go no longer counts as the first calibration step.
+
 ## v0.1 beta 8
 
 - **Play and stop: press MODE and LOAD together.** Stopping fades everything to silence over about 2 seconds, the audio input included; the same press plays again, from the start of the loops.
