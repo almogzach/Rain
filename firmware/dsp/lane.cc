@@ -54,6 +54,7 @@ void Lane::Init(float* fx_buffer, const fm::Algorithms<6>* algorithms) {
   fade_ = 0.0f;
   trim_ = -1.0f;
   post_gain_ = 1.0f;
+  volume_ = -1.0f;
   age_ = 0;
   snap_ = 0.0f;
   latest_envelope_ = 0.0f;
@@ -176,6 +177,7 @@ float Lane::SheddableLevel() const {
     if (voice.stage == VOICE_IDLE || voice.stage == VOICE_STEAL) continue;
     // Releasing voices go first.
     float l = voice.envelope + (voice.stage == VOICE_RELEASE ? 0.0f : 1.0f);
+    if (volume_ == 0.0f) l = 0.0f;  // turned down: before anything heard
     if (l < level) level = l;
   }
   return level;
@@ -185,6 +187,9 @@ void Lane::Render(const LaneSoundParams& p, StereoFrame* out, size_t size) {
   int requested = p.sound;
   CONSTRAIN(requested, 0, SOUND_LAST - 1);
   if (sound_ < 0) SwitchSound(requested);
+  float volume_target = 2.0f * p.volume;
+  CONSTRAIN(volume_target, 0.0f, 2.0f);
+  if (volume_ < 0.0f) volume_ = volume_target;
 
   bool idle = true;
   for (int v = 0; v < kLaneVoices; ++v) {
@@ -201,6 +206,7 @@ void Lane::Render(const LaneSoundParams& p, StereoFrame* out, size_t size) {
     }
     latest_envelope_ = 0.0f;
     pan_l_ = pan_r_ = -1.0f;
+    volume_ = volume_target;
     return;
   }
 
@@ -330,9 +336,12 @@ void Lane::Render(const LaneSoundParams& p, StereoFrame* out, size_t size) {
   trim_ = trim_target;
   float post_target = (dx ? kDxPostFilterGain : kHeldPostFilterGain) *
       (1.0f + kSnapGain * snap);
-  float post = post_gain_;
-  float post_step = (post_target - post_gain_) * inverse_size;
+  // The lane's volume rides on the post-filter level: it changes no engine's
+  // tone or drive, and takes the lane's sends along.
+  float post = post_gain_ * volume_;
+  float post_step = (post_target * volume_target - post) * inverse_size;
   post_gain_ = post_target;
+  volume_ = volume_target;
 
   // Pan: constant power, ramped across the block (a legato note can move).
   float angle = (pan + 1.0f) * 0.125f;

@@ -49,6 +49,16 @@ static inline uint8_t ToByte(float v) {
   return static_cast<uint8_t>(v * 255.0f + 0.5f);
 }
 
+static inline uint8_t VolumeToByte(float v) {
+  if (v < 0.0f) v = 0.0f;
+  if (v > 1.0f) v = 1.0f;
+  return static_cast<uint8_t>(1.5f + v * 254.0f);
+}
+
+static inline float ByteToVolume(uint8_t b) {
+  return b == 0 ? kLaneVolumeNoon : static_cast<float>(b - 1) / 254.0f;
+}
+
 void PackRecord(const State& s, Record* r) {
   memset(r, 0, sizeof(*r));
   r->magic = kRecordMagic;
@@ -61,8 +71,9 @@ void PackRecord(const State& s, Record* r) {
     for (int p = 0; p < LANE_PARAM_LAST; ++p) {
       r->lane[l][p] = ToByte(s.lane[l][p]);
     }
+    r->lane[l][kRecordVolume] = VolumeToByte(s.global[G_LANE_VOLUME_1 + l]);
   }
-  for (int g = 0; g < G_LAST; ++g) {
+  for (int g = 0; g < kNumSavedGlobals; ++g) {
     r->global[g] = ToByte(s.global[g]);
   }
 }
@@ -85,8 +96,9 @@ bool UnpackRecord(const Record& r, State* s) {
     for (int p = 0; p < LANE_PARAM_LAST; ++p) {
       s->lane[l][p] = static_cast<float>(r.lane[l][p]) / 255.0f;
     }
+    s->global[G_LANE_VOLUME_1 + l] = ByteToVolume(r.lane[l][kRecordVolume]);
   }
-  for (int g = 0; g < G_LAST; ++g) {
+  for (int g = 0; g < kNumSavedGlobals; ++g) {
     s->global[g] = static_cast<float>(r.global[g]) / 255.0f;
   }
   State defaults;

@@ -276,6 +276,7 @@ static void TestLane() {
     lane.Init(lane_buffer, &algorithms);
     LaneSoundParams p;
     p.sound = sound;
+    p.volume = 0.5f;
     p.timbre = 0.4f;
     p.character = 0.5f;
     p.cutoff = 0.8f;
@@ -638,7 +639,8 @@ static void TestControls() {
     SetKnob(&raw, KNOB_POSITION, b / 300.0f);
     c.Process(raw);
   }
-  CHECK(s.global[G_VOLUME] != volume, "master page + LOAD: no sends, POSITION is volume");
+  CHECK(s.global[G_VOLUME] == volume && s.global[G_LANE_VOLUME_1] > 0.9f,
+        "master page + LOAD: POSITION is lane 1's volume, not the master's");
   s.fx_page = 0;
   s.load_held = false;
   s.screen = SCREEN_LANES;
@@ -743,8 +745,18 @@ static void TestSendLights() {
         "reverb page + LOAD: lane 1 out, others green");
   s.fx_page = 3;
   ui.Paint(t, notes, 0.3f, &frame);
-  CHECK(frame.green[3] > 2 * frame.green[0] && frame.green[0] > 0 && frame.red[0] == 0,
-        "master page + LOAD: the page light, the others glow");
+  CHECK(frame.green[0] > 0 && frame.red[0] == 0 && frame.green[0] == frame.green[3],
+        "master page + LOAD: four lane volumes at noon, green alike");
+  uint8_t noon = frame.green[0];
+  s.global[G_LANE_VOLUME_1] = 0.0f;
+  s.global[G_LANE_VOLUME_2] = 0.25f;
+  s.global[G_LANE_VOLUME_3] = 0.8f;
+  s.global[G_LANE_VOLUME_4] = 0.51f;
+  ui.Paint(t, notes, 0.3f, &frame);
+  CHECK(frame.green[0] == 0 && frame.red[0] > 0, "lane 1 silent: dim red");
+  CHECK(frame.green[1] > 0 && frame.green[1] < noon && frame.red[1] == 0, "lane 2 lower: dimmer");
+  CHECK(frame.green[2] > noon && frame.red[2] == frame.green[2], "lane 3 boosted: orange");
+  CHECK(frame.green[3] == noon && frame.red[3] == 0, "lane 4 in the detent: noon");
   for (int i = 0; i < 50; ++i) ui.Tick(t++, up);
 }
 
@@ -1227,7 +1239,7 @@ static void TestSendMatrix() {
       State before = s;
       // Towards whichever end is further from the value (some sends start
       // at 0, some at 1).
-      int target_param = LayerParam(page < 3 ? LAYER_DELAY_SENDS + page : LAYER_FX_4, k) - kGlobalBase;
+      int target_param = LayerParam(LAYER_DELAY_SENDS + page, k) - kGlobalBase;
       float target = before.global[target_param] < 0.5f ? 1.0f : 0.0f;
       for (int b = 0; b < 300; ++b) {
         SetKnob(&raw, k, 0.5f + (target - 0.5f) * b / 299.0f);
@@ -1249,8 +1261,11 @@ static void TestSendMatrix() {
               "page %d, LOAD + knob %d: its send %d to %.0f (got %d, %d changed)",
               page + 1, k + 1, expected, target, changed, count);
       } else {
-        CHECK(count == 1 && changed == LayerParam(LAYER_FX_4, k) - kGlobalBase,
-              "master page, LOAD + knob %d: the master control, no send", k + 1);
+        int expected = k < kNumLanes ? G_LANE_VOLUME_1 + k : G_GLOBAL_MIX;
+        CHECK(count == 1 && changed == expected && lanes_same &&
+              fabsf(s.global[expected] - target) < 0.05f,
+              "master page, LOAD + knob %d: %d (got %d, %d changed)", k + 1,
+              expected, changed, count);
       }
     }
   }
@@ -1798,6 +1813,7 @@ static void MeasureNote(int sound, float release, int gate, float* ms, float* at
   lane.Init(buffer, &algorithms);
   LaneSoundParams p;
   memset(&p, 0, sizeof(p));
+  p.volume = 0.5f;
   p.sound = sound;
   p.timbre = StepValue(0, 32);
   p.character = 0.45f;
@@ -1879,6 +1895,167 @@ static void TestStabs() {
   }
 }
 
+// Beta 11: a volume for each lane.
+static double RenderVolume(int lane, float volume, float sends, float later,
+                           double* tail) {
+  static Processor processor;
+  stmlib::Random::Seed(0x5eed1234u);
+  processor.Init(delay_buffer, kDelayBytes, reverb_buffer, predelay_buffer,
+                 chorus_buffer, lane_buffers);
+  State s;
+  DefaultState(&s);
+  s.global[G_DELAY_WOW] = 0.0f;
+  s.global[G_VOLUME] = 0.15f;   // well below the limiter, even at +6 dB
+  for (int i = 0; i <= kNumLanes; ++i) {
+    s.global[G_DELAY_SEND_1 + i] = s.global[G_REVERB_SEND_1 + i] = sends;
+    s.global[G_CHORUS_SEND_1 + i] = sends;
+  }
+  for (int l = 0; l < kNumLanes; ++l) {
+    s.lane[l][LANE_ATTACK] = 0.0f;
+    s.lane[l][LANE_RELEASE] = ReleaseValue(0.4f);
+  }
+  s.global[G_LANE_VOLUME_1 + lane] = volume;
+  CalibrationData cal;
+  cal.pitch_offset = 66.67f;
+  cal.pitch_scale = -84.26f;
+  for (int i = 0; i < clouds::ADC_CHANNEL_LAST; ++i) cal.offset[i] = 0.505f;
+  Controls c;
+  c.Init(&cal, &s);
+  c.SetDelayTime(250.0f, processor.max_delay());
+  ShortFrame in[kBlockSize], out[kBlockSize];
+  memset(in, 0, sizeof(in));
+  double note = 0.0;
+  *tail = 0.0;
+  for (int b = 0; b < 1600; ++b) {
+    if (b == 5) {
+      // The volume may move while the lane is silent, just before its note.
+      s.global[G_LANE_VOLUME_1 + lane] = later;
+      c.BuildParams();
+      c.SetDelayTime(250.0f, processor.max_delay());
+    }
+    if (b == 6) {
+      NoteEvent e = { true, 60.0f, 1.0f, 0.0f, 200 };
+      processor.NoteOn(lane, e);
+    }
+    processor.Process(c.processor_params(), in, out, kBlockSize, 0.45f);
+    for (size_t n = 0; n < kBlockSize; ++n) {
+      double e = static_cast<double>(out[n].l) * out[n].l +
+          static_cast<double>(out[n].r) * out[n].r;
+      if (b < 200) note += e; else if (b > 900) *tail += e;
+    }
+  }
+  return note;
+}
+
+static void TestLaneVolumes() {
+  // Each lane alone: silent, half, as it is, +6 dB; its echoes and reverb
+  // follow. Moving one lane's volume leaves the others alone.
+  for (int l = 0; l < kNumLanes; ++l) {
+    double tail, tail_half, tail_off, tail_up, unused;
+    double noon = RenderVolume(l, 0.5f, 1.0f, 0.5f, &tail);
+    double half = RenderVolume(l, 0.25f, 1.0f, 0.25f, &tail_half);
+    double up = RenderVolume(l, 1.0f, 1.0f, 1.0f, &tail_up);
+    double off = RenderVolume(l, 0.0f, 1.0f, 0.0f, &tail_off);
+    CHECK(noon > 1e4 && tail > 1e3, "lane %d plays (%.0f, tail %.0f)", l + 1, noon, tail);
+    double db = 10.0 * log10(half / noon), db_up = 10.0 * log10(up / noon);
+    double db_tail = 10.0 * log10(tail_half / tail), db_tail_up = 10.0 * log10(tail_up / tail);
+    CHECK(fabs(db + 6.0) < 0.5 && fabs(db_up - 6.0) < 0.5,
+          "lane %d: -6 / +6 dB (%.2f, %.2f)", l + 1, db, db_up);
+    CHECK(fabs(db_tail + 6.0) < 1.0 && fabs(db_tail_up - 6.0) < 1.0,
+          "lane %d: its effects follow (%.2f, %.2f)", l + 1, db_tail, db_tail_up);
+    CHECK(off < 1.0 && tail_off < 1.0, "lane %d at 0: silent, dry and wet (%.0f, %.0f)",
+          l + 1, off, tail_off);
+    double dry = RenderVolume(l, 0.5f, 0.0f, 0.5f, &unused);
+    double dry_half = RenderVolume(l, 0.25f, 0.0f, 0.25f, &unused);
+    CHECK(fabs(10.0 * log10(dry_half / dry) + 6.0) < 0.5, "lane %d without sends too", l + 1);
+    double late = RenderVolume(l, 1.0f, 1.0f, 0.0f, &unused);
+    CHECK(late < 1.0, "lane %d turned down while silent: no blip (%.0f)", l + 1, late);
+  }
+  static Processor processor;
+  processor.Init(delay_buffer, kDelayBytes, reverb_buffer, predelay_buffer,
+                 chorus_buffer, lane_buffers);
+
+  // Old saves. Beta 10 left the spare bytes 0: noon, exactly, and the rest
+  // as it was.
+  State s;
+  DefaultState(&s);
+  s.lane[2][LANE_RANGE] = 0.25f;
+  Record r;
+  PackRecord(s, &r);
+  for (int l = 0; l < kNumLanes; ++l) r.lane[l][10] = 0;
+  CHECK(r.version == 3 && sizeof(Record) == 104 && sizeof(Bank) == 840,
+        "the saved layout is beta 10's");
+  State t;
+  DefaultState(&t);
+  for (int l = 0; l < kNumLanes; ++l) t.global[G_LANE_VOLUME_1 + l] = 0.1f;
+  bool ok = UnpackRecord(r, &t);
+  for (int l = 0; l < kNumLanes; ++l) ok = ok && t.global[G_LANE_VOLUME_1 + l] == 0.5f;
+  CHECK(ok && fabsf(t.lane[2][LANE_RANGE] - 0.25f) < 0.003f,
+        "a beta 10 save: every lane at noon, the rest kept");
+  // New ones: 0, noon and full come back exactly.
+  const float volumes[kNumLanes] = { 0.0f, 0.5f, 1.0f, 0.3f };
+  for (int l = 0; l < kNumLanes; ++l) s.global[G_LANE_VOLUME_1 + l] = volumes[l];
+  PackRecord(s, &r);
+  UnpackRecord(r, &t);
+  CHECK(t.global[G_LANE_VOLUME_1] == 0.0f && t.global[G_LANE_VOLUME_2] == 0.5f &&
+        t.global[G_LANE_VOLUME_3] == 1.0f && fabsf(t.global[G_LANE_VOLUME_4] - 0.3f) < 0.003f,
+        "volumes survive a save");
+
+  // The panel: buttons and knobs to the processor, a save, another preset,
+  // and back.
+  State p;
+  Controls c;
+  Ui ui;
+  RawInputs raw;
+  CalibrationData cal;
+  BrowseRig(&p, &c, &ui, &raw, &cal);
+  uint32_t now = 0;
+  const bool up_[SWITCH_LAST] = { false, false, false };
+  const bool mode[SWITCH_LAST] = { true, false, false };
+  const bool load[SWITCH_LAST] = { false, true, false };
+  const bool both[SWITCH_LAST] = { false, true, true };
+  auto tick = [&](const bool* sw, int ms) {
+    for (int i = 0; i < ms; ++i) {
+      ui.Tick(now++, sw);
+      c.Process(raw);
+    }
+  };
+  tick(up_, 1500);
+  for (int i = 0; i < 5; ++i) { tick(mode, 80); tick(up_, 60); }
+  CHECK(p.screen == SCREEN_FX && p.fx_page == 3, "MODE to the master page");
+  float master = p.global[G_VOLUME], width = p.global[G_WIDTH];
+  tick(load, 100);
+  for (int b = 0; b < 300; ++b) {
+    SetKnob(&raw, KNOB_POSITION, 0.5f - 0.5f * b / 299.0f);
+    SetKnob(&raw, KNOB_SIZE, 0.5f + 0.5f * b / 299.0f);
+    tick(load, 1);
+  }
+  tick(load, 200);
+  tick(up_, 100);
+  CHECK(p.screen == SCREEN_FX && p.lane_index == 0, "letting go of LOAD stays on the page");
+  CHECK(c.processor_params().lane[0].volume == 0.0f &&
+        c.processor_params().lane[1].volume > 0.99f &&
+        c.processor_params().lane[2].volume == 0.5f &&
+        c.processor_params().lane[3].volume == 0.5f, "lanes 1 and 2 turned (%.2f %.2f)",
+        c.processor_params().lane[0].volume, c.processor_params().lane[1].volume);
+  CHECK(p.global[G_VOLUME] == master && p.global[G_WIDTH] == width, "the master stays");
+  PresetSlots slots;
+  State scratch;
+  slots.Init(NULL, &scratch);
+  tick(both, 100);
+  tick(up_, 100);
+  CHECK(ui.TakeRequest() == UI_REQUEST_SAVE_PRESET, "FREEZE + LOAD: save");
+  slots.Save(ui.request_slot(), &p);
+  slots.Load(4, &p);
+  tick(up_, 10);
+  CHECK(c.processor_params().lane[0].volume == 0.5f &&
+        c.processor_params().lane[1].volume == 0.5f, "a factory preset: noon");
+  slots.Load(0, &p);
+  tick(up_, 10);
+  CHECK(c.processor_params().lane[0].volume == 0.0f &&
+        c.processor_params().lane[1].volume > 0.99f, "the saved volumes are back");
+}
+
 int main() {
   TestScales();
   TestGeneratorClock();
@@ -1906,6 +2083,7 @@ int main() {
   TestPlayStop();
   TestPlayClock();
   TestStabs();
+  TestLaneVolumes();
   printf("%d checks, %d failures\n", checks, failures);
   return failures ? 1 : 0;
 }

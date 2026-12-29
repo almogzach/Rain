@@ -21,6 +21,7 @@ using poly4::kSampleRate;
 // Per-lane sound parameters (block rate).
 struct LaneSoundParams {
   int sound;           // Sound
+  float volume;        // 0..1 (0.5 = unity, 1 = +6 dB), before the sends
   float timbre;        // 0..1
   float character;     // 0..1
   float cutoff;        // 0..1 (250 Hz .. 14.4 kHz)
@@ -77,7 +78,10 @@ class Lane {
   }
 
   inline int sound() const { return sound_; }
-  inline float level() const { return latest_envelope_; }
+  // How loud it is: the envelope x the lane's volume (0..2).
+  inline float level() const {
+    return volume_ < 0.0f ? latest_envelope_ : latest_envelope_ * volume_;
+  }
   // Test hooks.
   inline const lane::DxLaneEngine& dx() const { return dx_; }
   inline VoiceStage stage(int v) const { return voice_[v].stage; }
@@ -114,6 +118,7 @@ class Lane {
   float fade_;         // sound switch crossfade (0..1)
   float trim_;
   float post_gain_;
+  float volume_;       // last block's volume gain (-1: none yet)
   Voice voice_[kLaneVoices];
   uint32_t age_;
   float latest_envelope_;

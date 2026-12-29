@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.1 beta 11
+
+- **A volume for each lane.** On the master page (the fourth green light), hold LOAD and turn POSITION, SIZE, DENSITY or TEXTURE for lane 1, 2, 3 or 4. Noon is the lane as it is, fully left is silent, fully right is +6 dB. The lane's echoes, chorus and reverb follow its volume.
+- While LOAD is held there, the lights show the four volumes: green up to noon, orange above it, brighter = louder, dim red = silent.
+- The volumes are saved with the preset. Factory presets and slots saved before start with every lane at noon and sound the same as on beta 10.
+- LOAD + BLEND on that page is still the global dry / wet.
+
 ## v0.1 beta 10
 
 - **Short, punchy notes per lane: turn a lane's RELEASE down** (LOAD + TEXTURE). Below 0.3 s (about 11 o'clock) the lane plays stabs, fully from about 10 o'clock down: its notes are cut short whatever GATE says, so the other lanes keep their long notes, and each note starts with a quick opening of the filter and a little extra level. Above that, RELEASE works as before.

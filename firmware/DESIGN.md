@@ -91,7 +91,7 @@ The scales, in knob order (notes shown from C; the step light is green for 1–4
 
 STEPS keeps the whole scale over the first fifth of its travel, then drops notes from the right of the last column, down to the root alone over the last tenth.
 
-**Green screens: effects 1–4** (MODE tap, as Overcast). The delay, chorus and reverb are send effects (beta 3; the delay since beta 2): on each of those pages, hold LOAD and turn POSITION, SIZE, DENSITY or TEXTURE to set how much of lane 1, 2, 3 or 4 goes into that effect (BLEND does the same for the audio input). While LOAD is held, the lights show that page's sends: green (brighter = more), dim red for lanes kept out. Each page's BLEND sets how loud that effect comes back; a lane's dry sound always stays as it is, so a lane with no sends is completely dry. The master page has no sends: it works on everything.
+**Green screens: effects 1–4** (MODE tap, as Overcast). The delay, chorus and reverb are send effects (beta 3; the delay since beta 2): on each of those pages, hold LOAD and turn POSITION, SIZE, DENSITY or TEXTURE to set how much of lane 1, 2, 3 or 4 goes into that effect (BLEND does the same for the audio input). While LOAD is held, the lights show that page's sends: green (brighter = more), dim red for lanes kept out. Each page's BLEND sets how loud that effect comes back; a lane's dry sound always stays as it is, so a lane with no sends is completely dry. The master page has no sends: it works on everything. There, LOAD + POSITION, SIZE, DENSITY or TEXTURE is the volume of lane 1, 2, 3 or 4 (beta 11): noon as it is, left to silent, right to +6 dB; the lights show the volumes (green up to noon, orange above, dim red = silent).
 
 - **Echoes take the effects of the lanes that made them:** the delay's echoes go on into the chorus and reverb as much as the lanes feeding the delay send there (an average of their sends, weighted by how loud each lane has been in the delay over the last half second). The chorus goes on into the reverb the same way.
 - **Factory:** piano, vibraphone and the input in the delay; every lane and the input in the chorus and the reverb. Beta 1–2 saves load with every lane in chorus and reverb, their old dry/wet turned into the return level with the same balance.
@@ -103,14 +103,14 @@ STEPS keeps the whole scale over the first fifth of its travel, then drops notes
 | DENSITY | Tone | Tone | Tone | DJ filter |
 | TEXTURE | Wow / flutter | Mode | Modulation | Tape |
 | BLEND | Echo level | Chorus level | Reverb level | Global dry/wet |
-| LOAD + POSITION … TEXTURE | Lane 1–4 send | Lane 1–4 send | Lane 1–4 send | — |
-| LOAD + BLEND | Input send | Input send | Input send | — |
+| LOAD + POSITION … TEXTURE | Lane 1–4 send | Lane 1–4 send | Lane 1–4 send | Lane 1–4 volume |
+| LOAD + BLEND | Input send | Input send | Input send | Global dry/wet |
 
 **Buttons:**
 
 - MODE: tap to go lanes → generator → FX 1 → 2 → 3 → 4 → generator. Hold 1.5 s to switch PITCH to octaves.
 - MODE + LOAD: play / stop (two green blinks: playing; two red: stopped).
-- LOAD: tap to go back to the lanes, or to the next lane (when it is let go). While it is down all four lights glow in the screen's color; on effect pages 1-3 they show the sends (beta 9).
+- LOAD: tap to go back to the lanes, or to the next lane (when it is let go). While it is down all four lights glow in the screen's color; on effect pages 1-3 they show the sends (beta 9), on page 4 the lane volumes (beta 11).
 - FREEZE: tap to hold the loop (FREEZE light on). Hold 1 s and let go to turn the reverse delay on or off.
 - FREEZE held + POSITION: browse the 8 presets (beta 4, below). Let go of FREEZE to load the one shown.
 - FREEZE + LOAD: save into the preset (the one browsed to, or the current one), when either button is let go. Hold both 3 s (the lights fill red from 1 s): that slot goes back to its factory preset and plays.
@@ -176,6 +176,7 @@ Effects: a dotted delay (1.5 ticks) on the keys, a long plate on everything (ret
 - `generator.*`: clock, lanes, scales (`scales.h`), lock loop (seeded per preset). `state.*`: panel state, saved record (magic 0xd5; Overcast's is 0xb7), the preset bank (magic 0xd6). `presets.*`: the eight factory presets. `settings.*`: the slots (`PresetSlots`, also in the host tests) and flash.
 - **Gain staging (beta 6):** the held engines enter the lane filter 6 dB lower and get it back after the filter (`kHeldTrimDb`, `kHeldPostFilterGain`); the DX7 lanes keep Overcast's -4.4 dB before, +18 dB after. The filter's input saturator stays below 1% on every engine.
 - **Master (beta 7):** `dsp/rain_master.h` is Overcast's master with a new tape stage: `KneeClip(x · drive, 0.5) / drive`, drive 2^(2·TAPE) (0 to +12 dB). Unity gain and exactly linear below 0.5 / drive (-6 dBFS just past 0, -12 at noon, -18 fully right), soft saturation above it up to a ceiling 6 dB higher; then Overcast's head loss (16 kHz → 6 kHz) and hiss (up to -66 dBFS). `TestTape` checks the level, the clean zone and the saturation. Overcast's tape (a cubic clipper with makeup gain) distorted at every level and turned quiet signals up by up to 6 dB.
+- **Lane volumes (beta 11):** `G_LANE_VOLUME_1..4`, gain 2 × knob (exactly 1 within ±0.02 of noon), multiplied into the lane's post-filter level in `Lane::Render`: after the filter's saturator, ahead of the sends. They weigh in the echo and chorus routing, and a silent lane is the first the CPU governor drops. Saved in byte 10 of each lane's record, which older saves left at 0: 0 = noon, 1–255 = 0–1. The record version stays 3 and the bank 840 bytes. `TestLaneVolumes`.
 - **Stabs (beta 10):** in `Lane::Render`, a RELEASE under 0.3 s (fully from 0.18 s down) caps the note's hold at 35 ms + 0.2 × release, whatever GATE says (the cap grows without limit towards 0.3 s), and a 28 ms decay from each strike opens the lane filter by up to 2 octaves and lifts the level by up to 3.5 dB. It is per lane, where GATE and FILTER ENV are shared. `TestStabs`. Many DX7 basses sound an octave under their note: register C2 is 33 Hz.
 - **Buttons (beta 9):** `Ui::Tick` bridges contact gaps: a button is let go after 37 ms of open debounced readings (`kReleaseTime`), so gaps under 30 ms are ignored. `clouds::Switches::pressed()` alone drops at the first open reading. `TestContactGaps` runs the panel through the same debouncer.
 - **Play / stop (beta 8):** the state lives in `Generator` (`Start`, `Stop`), so notes start on the exact block of a clock pulse. `Ui` detects MODE + LOAD, the SysTick hands it to `Generator::RequestPlayToggle()`, and the audio block passes `playing()` on to `Processor::set_playing()`, which has its own gain: a preset change or a save uses the mute and must not un-silence a stopped module. `Generator::Init` and `Processor::Init` leave both playing (render and test tools); `rain.cc` calls `WaitForClock()` and `StartStopped()`. `TestPlayStop` runs the whole path as `rain.cc` wires it.

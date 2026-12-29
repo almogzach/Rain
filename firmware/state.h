@@ -59,6 +59,13 @@ float InsertMixToReturn(float mix);
 const uint8_t kRecordMagic = 0xd5;   // Overcast's is 0xb7
 const uint8_t kRecordVersion = 3;   // 2: delay sends; 3: chorus and reverb sends
 
+// The lane volumes (beta 11) use a spare byte of each lane, always 0 in older
+// saves: 0 = never set, noon; 1..255 = 0..1 (128 is exactly noon). The version
+// stays 3: older saves load as they were, and beta 10 still reads beta 11's
+// (without the volumes).
+const int kRecordVolume = 10;
+const int kNumSavedGlobals = G_LANE_VOLUME_1;  // the rest is in global[]
+
 struct Record {
   uint8_t magic;
   uint8_t version;
@@ -67,12 +74,13 @@ struct Record {
   uint8_t screen;
   uint8_t flags;              // bit 0: octave lock, 1: hold, 2: reverse
   uint8_t reserved[2];
-  uint8_t lane[kNumLanes][12];
+  uint8_t lane[kNumLanes][12];  // 10 parameters, [kRecordVolume], 1 spare
   uint8_t global[48];         // versions 1-2: 40 bytes, then 8 zero bytes
 };
 static_assert(sizeof(Record) == 104, "record size");
-static_assert(LANE_PARAM_LAST <= 12, "lane record too small");
-static_assert(G_LAST <= 48, "global record too small");
+static_assert(LANE_PARAM_LAST <= kRecordVolume, "lane record too small");
+static_assert(G_LAST == G_LANE_VOLUME_1 + kNumLanes, "volumes come last");
+static_assert(kNumSavedGlobals <= 48, "global record too small");
 
 void PackRecord(const State& s, Record* r);
 // False if the record is not ours (Overcast's, older, garbage).

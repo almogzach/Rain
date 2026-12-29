@@ -148,8 +148,9 @@ void Controls::ProcessKnobs() {
       layer = state_->load_held ? LAYER_GENERATOR_SHIFT : LAYER_GENERATOR;
       break;
     default:
-      // The delay, chorus and reverb pages have a LOAD layer: their sends.
-      if (state_->load_held && (state_->fx_page & 3) < 3) {
+      // LOAD layers: the sends of the delay, chorus and reverb pages, the
+      // lane volumes on the master page.
+      if (state_->load_held) {
         layer = LAYER_DELAY_SENDS + (state_->fx_page & 3);
       } else {
         layer = LAYER_FX_1 + (state_->fx_page & 3);
@@ -316,6 +317,7 @@ void Controls::BuildParams() {
     processor_.reverb_send[l] = s.global[G_REVERB_SEND_1 + l];
     LaneSoundParams& lp = processor_.lane[l];
     lp.sound = sound;
+    lp.volume = LaneVolume(s.global[G_LANE_VOLUME_1 + l]);
     lp.timbre = v[LANE_TIMBRE];
     lp.character = v[LANE_CHARACTER];
     lp.cutoff = v[LANE_CUTOFF];

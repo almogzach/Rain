@@ -281,6 +281,9 @@ void FactoryPreset(int n, State* s) {
     g[G_CHORUS_SEND_1 + i] = p.chorus_send[i];
     g[G_REVERB_SEND_1 + i] = p.reverb_send[i];
   }
+  for (int l = 0; l < kNumLanes; ++l) {
+    g[G_LANE_VOLUME_1 + l] = kLaneVolumeNoon;
+  }
   s->reverse = p.reverse;
 }
 

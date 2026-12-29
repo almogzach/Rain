@@ -466,8 +466,22 @@ void Ui::Paint(uint32_t now, const uint32_t* note_at, float cpu_load,
         }
         return;
       }
+      if (state_->load_held) {
+        // Master page: the lane volumes. Green up to noon (as it is), orange
+        // above it, brighter = louder; dim red when the lane is silent.
+        for (int l = 0; l < kNumLanes; ++l) {
+          float volume = LaneVolume(state_->global[G_LANE_VOLUME_1 + l]);
+          if (volume > 0.01f) {
+            SetColor(frame, l, volume > kLaneVolumeNoon ? 1 : 0,
+                     static_cast<uint8_t>(static_cast<float>(normal) *
+                                          (0.15f + 0.85f * volume)));
+          } else {
+            SetColor(frame, l, 2, normal / 6);
+          }
+        }
+        return;
+      }
       SetColor(frame, state_->fx_page & 3, 0, normal);
-      PaintLoadHeld(frame, 0);
       return;
     case SCREEN_GENERATOR:
       for (int l = 0; l < kNumLanes; ++l) {

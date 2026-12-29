@@ -8,7 +8,7 @@ import json, os, random, re, datetime
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'project')
 os.makedirs(OUT, exist_ok=True)
 
-VER = 'v0.1 beta 10'
+VER = 'v0.1 beta 11'
 NPAGES = 11
 GREEN, ORANGE, RED = '#2F9E61', '#D9822B', '#D64545'
 TINT = {GREEN: '#DDEFE4', ORANGE: '#F6E3CF', RED: '#F7DEDB'}
@@ -549,7 +549,7 @@ master_box = fx_box([
     knob(34, KRED, 'Density', 'DJ filter', 'left low-pass · noon off · right high-pass'),
     knob(34, KTEAL, 'Texture', 'Tape', 'left half warmth · right half saturation'),
     knob(34, '#ffffff', 'Blend', 'Global dry / wet', 'left dry lanes · right all effects'),
-    '<div></div>'])
+    '<div class="cell"><div class="ld" style="border-color: %s; margin-top: 6px"><b>LOAD</b>+ knob: volume</div><div class="s">the 4 knobs left of it: lanes 1–4 · noon as is, right +6 dB</div></div>' % G])
 mboxes = boxes('<b>No clipping at the output.</b> A limiter at the very end catches peaks. TAPE is clean on quiet and normal levels; only loud peaks saturate, more as you turn it right.',
                '<b>One-knob bypass.</b> Turn Global dry / wet fully left to hear the dry lanes. The delay, chorus and reverb keep their own settings.')
 p6 = frame('Rain %s · green screens' % VER, 7,
@@ -641,7 +641,7 @@ master_rows = [
     ('Blend', 'Global dry / wet', 'How much of all the effects you hear. Left: the dry lanes only.', False),
 ]
 sends_note = ('<div class="box" style="font-size: 13px; line-height: 19px"><b>LOAD on pages 1–3 = sends.</b> Hold LOAD and turn POSITION, SIZE, DENSITY or TEXTURE: '
-              'how much of lane 1, 2, 3 or 4 goes into that effect. LOAD + BLEND: the same for the audio input. The master page has no second jobs. '
+              'how much of lane 1, 2, 3 or 4 goes into that effect. LOAD + BLEND: the same for the audio input. <b>On the master page</b> the same four knobs are the <b>volume</b> of lanes 1–4. '
               '<b>FREEZE held 1 s, let go</b>: reverse delay. <b>FREEZE jack</b>: holds the delay and reverb.</div>')
 p8c = frame('Rain %s · every control' % VER, 9,
             heading('Every control: effects', 'Tap MODE until a light is green; tap again for the next page. The green light, 1 to 4, is the page.')
@@ -655,7 +655,7 @@ pages['Controls2.dc.html'] = ('9 · Every control: effects', page('Rain manual: 
 
 # ---------------------------------------------------------------- 7 reference
 btn = table('118px minmax(0, 1fr) minmax(0, 1fr)', ['Button', 'Tap', 'Hold'], [
-    ['LOAD<div style="font-weight: 400; color: #5d5a55; font-size: 12px">pencil button</div>', 'Lanes; tap again for the next lane', '+ turn a knob: its second job (the sends on effect pages 1–3)'],
+    ['LOAD<div style="font-weight: 400; color: #5d5a55; font-size: 12px">pencil button</div>', 'Lanes; tap again for the next lane', '+ turn a knob: its second job (effect pages: sends, lane volumes)'],
     ['MODE<div style="font-weight: 400; color: #5d5a55; font-size: 12px">left button</div>', 'Lanes → generator → effects 1, 2, 3, 4 → generator', '1.5 s: octave lock (PITCH steps in octaves)'],
     ['FREEZE', 'Hold the loops on / off', '+ turn POSITION: presets (page 5) · 1 s, let go: reverse delay'],
     ['MODE + LOAD', 'Play / stop (fades out over 2 s)', 'Stopped by hand, a clock does not start it'],
@@ -706,7 +706,7 @@ flash = ('<div style="display: flex; flex-direction: column"><div style="border-
     fstep(1, 'Cable from a phone or computer to <b>IN L</b>; no Bluetooth, no EQ, notifications off. Play the WAV file itself, not a copy from a chat app.'),
     fstep(2, '<b>Set the level:</b> hold <b>MODE</b> at power-on and play the WAV. Turn the volume for <b>green, green, orange</b>, no red. Power off.', [G, G, O, None]),
     fstep(3, 'Hold <b>FREEZE</b> at power-on. The FREEZE light blinks: waiting (no level shown until data arrives).'),
-    fstep(4, 'Play <b>Rain v0.1-beta10 firmware.wav</b> (2 min) from the start, same volume.', [G, G, O, None]),
+    fstep(4, 'Play <b>Rain v0.1-beta11 firmware.wav</b> (2 min) from the start, same volume.', [G, G, O, None]),
     fstep(5, 'The module restarts by itself: a <b>red fill, then green flashes</b> = Rain is in.', [G, G, G, G]),
     fstep('!', 'Four <b>red</b> blinks = a packet was lost (level, noise or a glitch). Press FREEZE, check the level, play again from the start.', [R, R, R, R], bad=True),
 ]))

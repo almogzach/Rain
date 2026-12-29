@@ -112,6 +112,13 @@ enum GlobalParam {
   G_REVERB_SEND_3,
   G_REVERB_SEND_4,
   G_REVERB_SEND_INPUT,
+  // Master page, LOAD held: the volume of each lane (beta 11), ahead of its
+  // sends. 0.5 = as it is, 0 = silent, 1 = +6 dB, like G_VOLUME. BLEND stays
+  // the global dry/wet.
+  G_LANE_VOLUME_1,
+  G_LANE_VOLUME_2,
+  G_LANE_VOLUME_3,
+  G_LANE_VOLUME_4,
   G_LAST
 };
 
@@ -143,6 +150,7 @@ enum Layer {
   LAYER_DELAY_SENDS,   // delay page + LOAD held
   LAYER_CHORUS_SENDS,  // chorus page + LOAD held
   LAYER_REVERB_SENDS,  // reverb page + LOAD held
+  LAYER_LANE_VOLUMES,  // master page + LOAD held
   LAYER_LAST
 };
 
@@ -155,6 +163,15 @@ const int kNumLengths = 12;
 const int kNumTempoRatios = 7;
 const int kNumDelayNotes = 12;
 const int kMaxLoop = 16;
+
+// Lane volumes: this far either side of noon plays the lane exactly as it is.
+const float kLaneVolumeNoon = 0.5f;
+const float kLaneVolumeDetent = 0.02f;
+inline float LaneVolume(float knob) {
+  float d = knob - kLaneVolumeNoon;
+  return d > -kLaneVolumeDetent && d < kLaneVolumeDetent ? kLaneVolumeNoon
+                                                         : knob;
+}
 
 // A parameter: lane parameters are 0..kLaneParams-1, globals follow.
 const int kGlobalBase = 64;
@@ -190,6 +207,9 @@ inline int LayerParam(int layer, int knob) {
     { kGlobalBase + G_REVERB_SEND_1, kGlobalBase + G_REVERB_SEND_2,
       kGlobalBase + G_REVERB_SEND_3, kGlobalBase + G_REVERB_SEND_4,
       kGlobalBase + G_REVERB_SEND_INPUT },
+    { kGlobalBase + G_LANE_VOLUME_1, kGlobalBase + G_LANE_VOLUME_2,
+      kGlobalBase + G_LANE_VOLUME_3, kGlobalBase + G_LANE_VOLUME_4,
+      kGlobalBase + G_GLOBAL_MIX },
   };
   return kMap[layer][knob];
 }
