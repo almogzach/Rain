@@ -290,8 +290,12 @@ bool Ui::PaintStep(uint32_t now, LedFrame* frame) const {
   if (!on_screen) return false;
   int index = controls_->StepIndex(param);
   if (index < 0) return false;
-  int group = (index >> 2) % 3;
-  SetColor(frame, index & 3, group, brightness_);
+  if (index >= 12) {
+    // Step 13 (the last sound): all four lights red.
+    for (int i = 0; i < 4; ++i) SetColor(frame, i, 2, brightness_);
+  } else {
+    SetColor(frame, index & 3, index >> 2, brightness_);
+  }
   (void)now;
   return true;
 }

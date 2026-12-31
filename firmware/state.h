@@ -64,6 +64,9 @@ const uint8_t kRecordVersion = 3;   // 2: delay sends; 3: chorus and reverb send
 // stays 3: older saves load as they were, and beta 10 still reads beta 11's
 // (without the volumes).
 const int kRecordVolume = 10;
+// Lane byte 11: how many sounds the knob had when the lane was saved, since
+// the sound is stored as a knob position. 0 (saves up to beta 12) = 12.
+const int kRecordSounds = 11;
 const int kNumSavedGlobals = G_LANE_VOLUME_1;  // the rest is in global[]
 
 struct Record {
@@ -74,7 +77,7 @@ struct Record {
   uint8_t screen;
   uint8_t flags;              // bit 0: octave lock, 1: hold, 2: reverse
   uint8_t reserved[2];
-  uint8_t lane[kNumLanes][12];  // 10 parameters, [kRecordVolume], 1 spare
+  uint8_t lane[kNumLanes][12];  // 10 parameters, [kRecordVolume], [kRecordSounds]
   uint8_t global[48];         // versions 1-2: 40 bytes, then 8 zero bytes
 };
 static_assert(sizeof(Record) == 104, "record size");

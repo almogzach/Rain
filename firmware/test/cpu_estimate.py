@@ -21,7 +21,7 @@ SCENARIOS = [
   ('1 lane Strings', (0, -1, 255, 255)),
   ('1 lane FM', (3, -1, 160, 255)),
   # name, (sound, every, timbre, extra)
-  ('factory lanes, generator, every step', (12, 0, 0, 0x200 | 128)),
+  ('factory lanes, generator, every step', (13, 0, 0, 0x200 | 128)),
   ('4 x Strings, new notes every 20 ms', (0, 20, 255, 255)),
   ('4 x Organ full + rotary fast', (1, 20, 255, 255)),
   ('4 x Choir', (2, 20, 128, 255)),

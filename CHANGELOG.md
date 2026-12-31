@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.1 beta 13
+
+- **Four new DX7 banks, 128 new sounds.** The sound knob (LOAD + BLEND) now has 13 steps, and TEXTURE picks one of 32 voices in each bank:
+  - **10: pads and ambience**: slow pads, waves, rain, storm, birds.
+  - **11: soft**: electric and pipe organs, flutes, voices, glass, soft keys and mallets.
+  - **12: drums**: tabla, taiko, congas, bongos, toms, timpani.
+  - **13: pipes, wood and metal**: pipes, bamboo, marimbas, wood blocks, gongs, bells, shakers.
+- Sounds 10–12 used to repeat 5–7. Sounds 1–9 have not changed.
+- Step 13 shows as all four lights red.
+- **Saved slots keep their sounds**, although the knob has one more step. A slot that used the old 10, 11 or 12 now plays the new bank there. Slots saved on beta 13 can play the wrong sound if you go back to an older beta.
+- The update takes about 2½ minutes to play, 12 seconds longer than beta 12.
+
 ## v0.1 beta 12
 
 - **Clearer effects.** The reverb, delay and chorus no longer take in deep bass (below about 180 Hz in the reverb, 120 Hz in the delay and chorus), so it stops piling up in the tails. The lanes themselves keep all their bass. Every sound with effects changes a little, saved slots and the audio input included. A TONE already set further right than that works as before.

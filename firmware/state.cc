@@ -72,6 +72,7 @@ void PackRecord(const State& s, Record* r) {
       r->lane[l][p] = ToByte(s.lane[l][p]);
     }
     r->lane[l][kRecordVolume] = VolumeToByte(s.global[G_LANE_VOLUME_1 + l]);
+    r->lane[l][kRecordSounds] = SOUND_LAST;
   }
   for (int g = 0; g < kNumSavedGlobals; ++g) {
     r->global[g] = ToByte(s.global[g]);
@@ -97,6 +98,14 @@ bool UnpackRecord(const Record& r, State* s) {
       s->lane[l][p] = static_cast<float>(r.lane[l][p]) / 255.0f;
     }
     s->global[G_LANE_VOLUME_1 + l] = ByteToVolume(r.lane[l][kRecordVolume]);
+    // Saved with another number of sounds: the same sound's new position.
+    const int sounds = r.lane[l][kRecordSounds] ? r.lane[l][kRecordSounds] : 12;
+    if (sounds != SOUND_LAST) {
+      int sound = static_cast<int>(s->lane[l][LANE_SOUND] * sounds);
+      CONSTRAIN(sound, 0, sounds - 1);
+      CONSTRAIN(sound, 0, SOUND_LAST - 1);
+      s->lane[l][LANE_SOUND] = StepValue(sound, SOUND_LAST);
+    }
   }
   for (int g = 0; g < kNumSavedGlobals; ++g) {
     s->global[g] = static_cast<float>(r.global[g]) / 255.0f;

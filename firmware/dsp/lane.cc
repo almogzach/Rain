@@ -299,7 +299,7 @@ void Lane::Render(const LaneSoundParams& p, StereoFrame* out, size_t size) {
   r.envelope = latest_envelope_;
   r.timbre = p.timbre;
   r.character = p.character;
-  r.bank = DxBank(dx ? DxBankIndex(sound_) : 0);
+  r.bank = LaneBank(dx ? DxBankIndex(sound_) : 0);
   r.wave = STRINGS_WAVE_SAW;
 
   // Sound changes while notes sound: fade out (12 ms), switch, fade in.

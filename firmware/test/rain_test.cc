@@ -10,6 +10,7 @@
 #include "stmlib/utils/random.h"
 
 #include "rain/controls.h"
+#include "rain/dsp/rain_banks.h"
 #include "rain/dsp/rain_processor.h"
 #include "rain/generator.h"
 #include "rain/presets.h"
@@ -271,7 +272,7 @@ static poly4::fm::Algorithms<6> algorithms;
 static void TestLane() {
   poly4::InitSineTable();
   algorithms.Init();
-  for (int sound = 0; sound < SOUND_DX_USER_1; ++sound) {
+  for (int sound = 0; sound < SOUND_LAST; ++sound) {
     Lane lane;
     lane.Init(lane_buffer, &algorithms);
     LaneSoundParams p;
@@ -293,7 +294,9 @@ static void TestLane() {
       memset(out, 0, sizeof(out));
       lane.Render(p, out, kBlockSize);
       for (size_t n = 0; n < kBlockSize; ++n) {
-        if (b > 150 && fabsf(out[n].l - prev) > natural) natural = fabsf(out[n].l - prev);
+        // Drums: the strike itself is the sharpest thing they do.
+        bool counts = b > 150 || (sound >= SOUND_DX_DRUMS && b > 12);
+        if (counts && fabsf(out[n].l - prev) > natural) natural = fabsf(out[n].l - prev);
         prev = out[n].l;
       }
       if (b > 50) {
@@ -2155,6 +2158,161 @@ static void TestFmDc() {
   }
 }
 
+// Beta 13: Rain's own DX7 banks as sounds 10 to 13, a 13-step sound knob.
+// The loudest 100 ms of one note, dB.
+static float VoiceLevel(int sound, int voice) {
+  static float buffer[kLaneBufferSize];
+  Lane lane;
+  stmlib::Random::Seed(1);
+  lane.Init(buffer, &algorithms);
+  LaneSoundParams p;
+  memset(&p, 0, sizeof(p));
+  p.sound = sound;
+  p.volume = 0.5f;
+  p.timbre = (voice + 0.5f) / 32.0f;
+  p.character = 0.5f;
+  p.cutoff = 1.0f;
+  p.release = 0.6f;
+  std::vector<float> power;
+  StereoFrame out[kBlockSize];
+  for (int b = 0; b < 3230; ++b) {
+    if (b == 30) {  // the lane has changed to this sound
+      NoteEvent e = { true, 60.0f, 1.0f, 0.0f, 3000 };  // FM GROWTH takes 3 s
+      lane.NoteOn(e);
+    }
+    memset(out, 0, sizeof(out));
+    lane.Render(p, out, kBlockSize);
+    float s = 0.0f;
+    for (size_t n = 0; n < kBlockSize; ++n) s += out[n].l * out[n].l + out[n].r * out[n].r;
+    power.push_back(s / kBlockSize);
+  }
+  float best = 0.0f;
+  for (size_t i = 30; i + 100 <= power.size(); ++i) {
+    float s = 0.0f;
+    for (int k = 0; k < 100; ++k) s += power[i + k];
+    if (s > best) best = s;
+  }
+  return 10.0f * log10f(best / 100.0f + 1e-12f);
+}
+
+static void TestRainBanks() {
+  CHECK(SOUND_LAST == 13 && DxBankIndex(SOUND_LAST - 1) == kNumLaneBanks - 1,
+        "13 sounds, each DX7 one with its bank");
+  for (int a = 0; a < kNumLaneBanks; ++a) {
+    for (int b = 0; b < a; ++b) {
+      CHECK(memcmp(LaneBank(a), LaneBank(b), poly4::kDxBankSize) != 0,
+            "banks %d and %d differ", a, b);
+    }
+  }
+  // Every voice sounds, at about the level of its bank, and the banks at
+  // about the level of the electric pianos.
+  float reference = 0.0f;
+  for (int v = 0; v < 32; v += 4) reference += VoiceLevel(SOUND_DX_EP, v) / 8.0f;
+  for (int sound = SOUND_DX_PADS; sound < SOUND_LAST; ++sound) {
+    float level[32], mean = 0.0f;
+    for (int v = 0; v < 32; ++v) mean += (level[v] = VoiceLevel(sound, v)) / 32.0f;
+    CHECK(fabsf(mean - reference) < 4.0f, "sound %d: level %.1f dB, the pianos %.1f",
+          sound + 1, mean, reference);
+    for (int v = 0; v < 32; ++v) {
+      CHECK(fabsf(level[v] - mean) < 7.0f, "sound %d voice %d: %.1f dB, its bank %.1f",
+            sound + 1, v + 1, level[v], mean);
+    }
+  }
+}
+
+static int LaneSound(const State& s, int l) {
+  return static_cast<int>(s.lane[l][LANE_SOUND] * SOUND_LAST);
+}
+
+static void TestSoundSaves() {
+  State s, t;
+  DefaultState(&s);
+  Record r;
+  // Saves up to beta 12: 12 sounds on the knob, byte 11 zero, any position.
+  bool same = true;
+  for (int b = 0; b < 256; ++b) {
+    PackRecord(s, &r);
+    CHECK(b || (r.lane[0][11] == SOUND_LAST && sizeof(Record) == 104), "the save says 13 sounds");
+    for (int l = 0; l < kNumLanes; ++l) {
+      r.lane[l][LANE_SOUND] = b;
+      r.lane[l][11] = 0;
+    }
+    int old = static_cast<int>(b / 255.0f * 12);
+    if (old > 11) old = 11;
+    same = same && UnpackRecord(r, &t);
+    for (int l = 0; l < kNumLanes; ++l) same = same && LaneSound(t, l) == old;
+  }
+  CHECK(same, "a beta 12 save keeps every lane's sound");
+  // New saves: each of the 13 comes back, again and again.
+  for (int sound = 0; sound < SOUND_LAST; ++sound) {
+    s.lane[1][LANE_SOUND] = StepValue(sound, SOUND_LAST);
+    for (int i = 0; i < 3; ++i) {
+      PackRecord(s, &r);
+      UnpackRecord(r, &s);
+    }
+    CHECK(LaneSound(s, 1) == sound, "sound %d survives saves (%d)", sound + 1, LaneSound(s, 1) + 1);
+  }
+
+  // The panel: LOAD + BLEND fully right is sound 13, all lights red, then a
+  // save, another preset, and back.
+  State p;
+  Controls c;
+  Ui ui;
+  RawInputs raw;
+  CalibrationData cal;
+  BrowseRig(&p, &c, &ui, &raw, &cal);
+  p.screen = SCREEN_LANES;
+  p.lane_index = 0;
+  uint32_t now = 0;
+  const bool up_[SWITCH_LAST] = { false, false, false };
+  const bool load[SWITCH_LAST] = { false, true, false };
+  const bool both[SWITCH_LAST] = { false, true, true };
+  auto tick = [&](const bool* sw, int ms) {
+    for (int i = 0; i < ms; ++i) {
+      ui.Tick(now++, sw);
+      c.Process(raw);
+    }
+  };
+  tick(up_, 1500);
+  tick(load, 100);
+  LedFrame frame;
+  uint32_t notes[kNumLanes] = { 0, 0, 0, 0 };
+  int seen = 0;
+  for (int b = 0; b <= 600; ++b) {
+    float k = b < 300 ? 0.5f - 0.5f * b / 299.0f : (b - 300) / 299.0f;
+    SetKnob(&raw, KNOB_BLEND, k > 1.0f ? 1.0f : k);
+    tick(load, 2);
+    if (b < 310) continue;
+    int sound = c.processor_params().lane[0].sound;
+    ui.Paint(now, notes, 0.0f, &frame);
+    bool ok = true;
+    for (int i = 0; i < 4; ++i) {
+      bool on = sound == 12 || i == (sound & 3);
+      ok = ok && (frame.red[i] > 0) == (on && sound >= 4) &&
+          (frame.green[i] > 0) == (on && sound < 8);
+    }
+    if (ok) seen |= 1 << sound;
+    else CHECK(false, "sound %d: its step light", sound + 1);
+  }
+  CHECK((seen & 0x1ffe) == 0x1ffe, "each step shows its own light (%x)", seen);
+  tick(load, 50);
+  tick(up_, 100);
+  CHECK(c.processor_params().lane[0].sound == SOUND_DX_PIPES, "fully right: sound 13");
+  PresetSlots slots;
+  State scratch;
+  slots.Init(NULL, &scratch);
+  tick(both, 100);
+  tick(up_, 100);
+  CHECK(ui.TakeRequest() == UI_REQUEST_SAVE_PRESET, "FREEZE + LOAD: save");
+  slots.Save(ui.request_slot(), &p);
+  slots.Load(4, &p);
+  tick(up_, 10);
+  CHECK(c.processor_params().lane[0].sound != SOUND_DX_PIPES, "another preset, another sound");
+  slots.Load(0, &p);
+  tick(up_, 10);
+  CHECK(c.processor_params().lane[0].sound == SOUND_DX_PIPES, "the saved sound 13 is back");
+}
+
 int main() {
   TestScales();
   TestGeneratorClock();
@@ -2185,6 +2343,8 @@ int main() {
   TestLaneVolumes();
   TestLowCut();
   TestFmDc();
+  TestRainBanks();
+  TestSoundSaves();
   printf("%d checks, %d failures\n", checks, failures);
   return failures ? 1 : 0;
 }

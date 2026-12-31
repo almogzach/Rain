@@ -6,7 +6,7 @@ It is a sibling of [Overcast](https://github.com/almogzach/overcast) and reuses 
 
 ## Flashing
 
-Same as Overcast: hold FREEZE while powering on, then play `Rain v0.1-beta9 firmware.wav` into IN L. Set the level first with the level meter (power-on + MODE, below): green, green, orange, never red. In the input simulation (`test/flash_sweep.py`) the WAV decodes from about -30 to +6 dBFS; above 0 dBFS the input clips and an update may fail.
+Same as Overcast: hold FREEZE while powering on, then play `Rain v0.1-beta13 firmware.wav` into IN L. Set the level first with the level meter (power-on + MODE, below): green, green, orange, never red. In the input simulation (`test/flash_sweep.py`) the WAV decodes from about -30 to +6 dBFS; above 0 dBFS the input clips and an update may fail.
 
 - Calibration (sector 1) is shared with stock Clouds and Overcast.
 - Overcast's saved sounds are not loaded. Rain starts with its eight factory presets, and its first save (FREEZE + LOAD) erases Overcast's save sector.
@@ -43,9 +43,9 @@ Same as Overcast: hold FREEZE while powering on, then play `Rain v0.1-beta9 firm
 | SIZE | Range: from one note up to ±2 octaves of the scale | Register: −2 … +2 octaves (noon = C4 with PITCH at noon) |
 | DENSITY | Filter cutoff (Juno, 250 Hz – 14.4 kHz) | Attack, 1 ms – 8 s |
 | TEXTURE | Timbre (DX7: voice 1–32 of the bank) | Release, 30 ms – 12 s (below 0.3 s: stabs, beta 10) |
-| BLEND | Character (DX7: brightness) | Sound (12 steps) |
+| BLEND | Character (DX7: brightness) | Sound (13 steps) |
 
-The 12 sounds, in knob order:
+The 13 sounds, in knob order:
 
 1. Strings
 2. Organ
@@ -56,11 +56,12 @@ The 12 sounds, in knob order:
 7. DX7 organ, pads, strings
 8. DX7 orchestra
 9. DX7 electric pianos
-10. DX7 user bank 1
-11. DX7 user bank 2
-12. DX7 user bank 3
+10. DX7 pads and ambience (beta 13)
+11. DX7 soft organs, winds, voices, keys (beta 13)
+12. DX7 drums (beta 13)
+13. DX7 pipes, wood, metal (beta 13)
 
-Sounds 10–12 read DX7 user banks from the setup area (Overcast's format). Rain's WAV carries no user banks, so for now they fall back to built-in banks 5–7 (`poly4::DxBank`).
+Sounds 10–13 are Rain's own banks (`dsp/rain_banks.*`, voices in `dsp/banks/README.md`). Up to beta 12, sounds 10–12 were user-bank slots that repeated 5–7; Rain no longer reads Overcast's user banks.
 
 **Red screen: the generator** (MODE tap from the lanes)
 
@@ -132,7 +133,7 @@ STEPS keeps the whole scale over the first fifth of its travel, then drops notes
 
 - Lane screens: the lane's light is orange, and each lane's light flashes green when it plays.
 - Generator screen: the lights glow dim red and flash red on notes.
-- Stepped knobs (scale, length, rate, register, sound, delay note, chorus mode, tempo ratio) show their step for a moment: the light gives the step 1–4 of its group, green for steps 1–4, orange for 5–8, red for 9–12.
+- Stepped knobs (scale, length, rate, register, sound, delay note, chorus mode, tempo ratio) show their step for a moment: the light gives the step 1–4 of its group, green for steps 1–4, orange for 5–8, red for 9–12; step 13 (sound) lights all four red.
 
 ## Presets (beta 4)
 
@@ -176,6 +177,8 @@ Effects: a dotted delay (1.5 ticks) on the keys, a long plate on everything (ret
 - `generator.*`: clock, lanes, scales (`scales.h`), lock loop (seeded per preset). `state.*`: panel state, saved record (magic 0xd5; Overcast's is 0xb7), the preset bank (magic 0xd6). `presets.*`: the eight factory presets. `settings.*`: the slots (`PresetSlots`, also in the host tests) and flash.
 - **Gain staging (beta 6):** the held engines enter the lane filter 6 dB lower and get it back after the filter (`kHeldTrimDb`, `kHeldPostFilterGain`); the DX7 lanes keep Overcast's -4.4 dB before, +18 dB after. The filter's input saturator stays below 1% on every engine.
 - **Master (beta 7):** `dsp/rain_master.h` is Overcast's master with a new tape stage: `KneeClip(x · drive, 0.5) / drive`, drive 2^(2·TAPE) (0 to +12 dB). Unity gain and exactly linear below 0.5 / drive (-6 dBFS just past 0, -12 at noon, -18 fully right), soft saturation above it up to a ceiling 6 dB higher; then Overcast's head loss (16 kHz → 6 kHz) and hiss (up to -66 dBFS). `TestTape` checks the level, the clean zone and the saturation. Overcast's tape (a cubic clipper with makeup gain) distorted at every level and turned quiet signals up by up to 6 dB.
+- **Rain's DX7 banks (beta 13):** `tools/gen_rain_banks.py` writes `dsp/rain_banks.cc` from `dsp/banks/*.syx`; `dsp/rain_voice_trim.inc` holds each voice's level, measured through a lane. `LaneBank()` / `LaneBankTrim()` number the lane's banks: 0–4 Overcast's, 5–8 Rain's. The submodule is untouched. The engine ignores a patch's transpose, so voices that sounded an octave low have doubled operator ratios instead. `TestRainBanks`.
+- **Number of sounds in a save (beta 13):** the sound is saved as a knob position, so byte 11 of each lane's record stores how many sounds the knob had (0 = 12, up to beta 12), and `UnpackRecord` moves the position to the same sound. Add new sounds at the end. The record version stays 3. `TestSoundSaves`.
 - **Low cut (beta 12):** `dsp/rain_plate_reverb.cc`, `rain_tape_delay.cc` and `rain_chorus.h` are generated from Overcast's effects by `tools/fork_effects.py`: the low cut each one already runs never goes below 180 Hz (reverb, 2 poles) or 120 Hz (delay and chorus, 1 pole); Overcast leaves it at 20 Hz up to noon on TONE. Same filters, no added CPU. Effects below 150 Hz: 6-17 dB lower in the eight presets. `TestLowCut`.
 - **FM DC (beta 12):** the 1:1 stack carries DC; a 10 Hz blocker per voice, ahead of the note's gain so that it leaves no tail (`fork_engines.py`). Overcast's FM still has it. `TestFmDc`.
 - **Lane volumes (beta 11):** `G_LANE_VOLUME_1..4`, gain 2 × knob (exactly 1 within ±0.02 of noon), multiplied into the lane's post-filter level in `Lane::Render`: after the filter's saturator, ahead of the sends. They weigh in the echo and chorus routing, and a silent lane is the first the CPU governor drops. Saved in byte 10 of each lane's record, which older saves left at 0: 0 = noon, 1–255 = 0–1. The record version stays 3 and the bank 840 bytes. `TestLaneVolumes`.
@@ -192,7 +195,7 @@ Effects: a dotted delay (1.5 ticks) on the keys, a long plate on everything (ret
 
 Build: `./build.sh` at the repository root. Tests, from `eurorack/` (after a build, which links `rain` and `poly4` there):
 
-- `bash rain/test/build_host.sh rain_test` (546 checks);
+- `bash rain/test/build_host.sh rain_test` (1110 checks);
 - `bash rain/test/build_probes.sh && python3 rain/test/preset_check.py` (preset loudness and distortion), `python3 rain/test/flash_sweep.py build/rain/rain.wav build/rain/rain_final.bin` (update WAV robustness);
 - `python3 rain/test/main_loop_check.py build/rain/rain.elf` after every build: the main loop must re-read the panel's requests (`ui.h`'s `request_` is volatile; without it, betas 1–4 never saved or loaded);
 - `bash rain/test/build_host.sh render`, then `build/rain_test/render out.wav --demo` (audition), `--preset N` (one preset) or `--presets` (all eight, `seconds` each);

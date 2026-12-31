@@ -34,7 +34,8 @@
 // (green up to noon, orange above it, dim red = silent).
 // A stepped knob (scale, length, rate, register, sound, delay note, chorus
 // mode, tempo ratio) shows its step for a moment: LED = step 1-4 of the
-// group, green for 1-4, orange 5-8, red 9-12. FREEZE LED: the loop is held,
+// group, green for 1-4, orange 5-8, red 9-12; step 13 (sound) = all four
+// red. FREEZE LED: the loop is held,
 // or the FREEZE jack holds the effects.
 
 #ifndef RAIN_UI_H_

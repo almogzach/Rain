@@ -53,7 +53,7 @@ extern "C" void bench_init() {
   block_count = 0;
 }
 
-// sound: Sound for every lane (12 = the factory lanes); every: a new note on
+// sound: Sound for every lane (SOUND_LAST = the factory lanes); every: a new note on
 // every lane each `every` blocks (both voices of every lane keep sounding);
 // timbre: 0..255; extra: bits 0..7 character, bit 8 heavy FX (ensemble
 // chorus, wow, tape, DJ filter, reverse delay), bit 9 = generator only

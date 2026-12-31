@@ -23,6 +23,7 @@
 #include "poly4/dsp/dx/voice.h"
 #include "poly4/dsp/dx_engine.h"
 #include "rain/dsp/lane_engines.h"
+#include "rain/dsp/rain_banks.h"
 
 namespace rain {
 namespace lane {
@@ -64,9 +65,9 @@ class DxLaneEngine {
       lfo_.Set(patch_.modulations);
       new_patch = true;
       patch_gain_ = 1.0f;
-      for (int b = 0; b < kNumDxBuiltInBanks; ++b) {
-        if (bank_ == kDxBuiltInBanks[b]) {
-          patch_gain_ = FastExp2(static_cast<float>(kDxVoiceTrim[b][index]) *
+      for (int b = 0; b < kNumLaneBanks; ++b) {
+        if (bank_ == LaneBank(b)) {
+          patch_gain_ = FastExp2(static_cast<float>(LaneBankTrim(b)[index]) *
                                  (0.25f * 0.16609640f));
         }
       }

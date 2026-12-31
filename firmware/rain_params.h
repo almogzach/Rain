@@ -21,7 +21,9 @@ const int kNumLanes = 4;
 const int kLaneVoices = 1;
 
 // What a lane plays: one of Overcast's four held engines, or the DX7 engine
-// with one of its eight banks (5 built in, 3 user banks from the setup area).
+// with one of its nine banks (five of Overcast's, four of Rain's own:
+// dsp/rain_banks.h). New sounds go at the end, up to 255: saves store the
+// number of sounds (state.h).
 enum Sound {
   SOUND_STRINGS,
   SOUND_ORGAN,
@@ -32,9 +34,10 @@ enum Sound {
   SOUND_DX_ORGAN_PADS,  // DX7 bank 3: organ, pads, strings, brass (Plaits)
   SOUND_DX_ORCHESTRA,   // DX7 bank 4: cellos, strings, horns (Overcast)
   SOUND_DX_EP,          // DX7 bank 5: electric pianos (Overcast)
-  SOUND_DX_USER_1,
-  SOUND_DX_USER_2,
-  SOUND_DX_USER_3,
+  SOUND_DX_PADS,        // DX7 bank 6: pads and ambience (Rain)
+  SOUND_DX_SOFT,        // DX7 bank 7: soft organs, winds, voices (Rain)
+  SOUND_DX_DRUMS,       // DX7 bank 8: drums (Rain)
+  SOUND_DX_PIPES,       // DX7 bank 9: pipes, wood, metal (Rain)
   SOUND_LAST
 };
 
@@ -52,7 +55,7 @@ enum LaneParam {
   LANE_REGISTER,    // LOAD + SIZE: octave, -2 .. +2 (5 steps)
   LANE_ATTACK,      // LOAD + DENSITY
   LANE_RELEASE,     // LOAD + TEXTURE
-  LANE_SOUND,       // LOAD + BLEND: engine / DX7 bank (12 steps)
+  LANE_SOUND,       // LOAD + BLEND: engine / DX7 bank (13 steps)
   LANE_PARAM_LAST
 };
 

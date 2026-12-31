@@ -8,7 +8,7 @@ import json, os, random, re, datetime
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'project')
 os.makedirs(OUT, exist_ok=True)
 
-VER = 'v0.1 beta 12'
+VER = 'v0.1 beta 13'
 NPAGES = 11
 GREEN, ORANGE, RED = '#2F9E61', '#D9822B', '#D64545'
 TINT = {GREEN: '#DDEFE4', ORANGE: '#F6E3CF', RED: '#F7DEDB'}
@@ -292,7 +292,7 @@ lane_box = panel_box(O, [
 rates = ['÷16', '÷8', '÷6', '÷4', '÷3', '÷2', '×1', '×3/2', '×2', '×3', '×4', '×6']
 rate_block = ('<div style="display: flex; flex-direction: column; gap: 6px"><div style="display: flex; justify-content: space-between; align-items: baseline">'
               '<div class="n">Rate: steps per clock tick (LOAD + POSITION)</div><div class="s">Register (LOAD + SIZE): C2 C3 <b>C4</b> C5 C6, PITCH at noon</div></div>%s'
-              '<div class="s">While you turn, the lights show the step (green 1–4, orange 5–8, red 9–12). Attack 1 ms – 8 s · release 30 ms – 12 s.</div></div>'
+              '<div class="s">While you turn, the lights show the step (green 1–4, orange 5–8, red 9–12, all red 13). Attack 1 ms – 8 s · release 30 ms – 12 s.</div></div>'
               % step_row(rates, highlight=6, accent=O))
 
 sounds = [
@@ -300,10 +300,10 @@ sounds = [
     ('2', 'Organ', '8 drawbar settings, flute → full', 'Rotary: off · slow · fast'),
     ('3', 'Choir', 'Vowel oo → oh → ah → eh → ee', 'Deep chest → light head voice'),
     ('4', 'FM', 'Ratio 1:1 warm → 1:7 glass', 'Brightness, then grit'),
-    ('5–12', 'DX7 banks', 'Voice 1–32 of the bank', 'Brightness · noon = as programmed'),
+    ('5–13', 'DX7 banks', 'Voice 1–32 of the bank', 'Brightness · noon = as programmed'),
 ]
-snd = ('<div style="display: flex; flex-direction: column; gap: 6px"><div style="display: flex; justify-content: space-between; align-items: baseline"><div class="h2">The 12 sounds (LOAD + BLEND)</div><div class="s">One voice per lane: a new note takes over</div></div>%s'
-       '<div class="s"><b>DX7 banks:</b> 5 bass and synth · 6 keys, mallets, bells · 7 organ, pads, strings · 8 orchestra · 9 electric pianos · 10–12 user banks 1–3 (for now they play the voices of 5–7).</div></div>'
+snd = ('<div style="display: flex; flex-direction: column; gap: 6px"><div style="display: flex; justify-content: space-between; align-items: baseline"><div class="h2">The 13 sounds (LOAD + BLEND)</div><div class="s">One voice per lane: a new note takes over</div></div>%s'
+       '<div class="s"><b>DX7 banks:</b> 5 bass and synth · 6 keys, mallets, bells · 7 organ, pads, strings · 8 orchestra · 9 electric pianos · 10 pads, ambience · 11 soft organs, winds, voices · 12 drums · 13 pipes, wood, metal.</div></div>'
        % table('44px 120px minmax(0, 1.25fr) minmax(0, 1fr)', ['#', 'Sound', 'Texture · timbre', 'Blend · character'],
                [[a, '<b>%s</b>' % b, c, d] for a, b, c, d in sounds], size=13))
 
@@ -586,7 +586,7 @@ lanes_rows = [
     ('Texture', 'Timbre', 'The sound\'s main colour (page 2). DX7: which of the 32 voices.', False),
     ('Texture', 'Release', 'How long a note rings on: 30 ms to 12 s. Below 10 o\'clock: punchy stabs.', True),
     ('Blend', 'Character', 'A second colour for the sound (page 2). DX7: brightness.', False),
-    ('Blend', 'Sound', 'Which of the 12 sounds this lane plays.', True),
+    ('Blend', 'Sound', 'Which of the 13 sounds this lane plays.', True),
 ]
 gen_rows = [
     ('Position', 'Scale', 'Which of the 12 scales the notes come from (page 4).', False),
@@ -706,7 +706,7 @@ flash = ('<div style="display: flex; flex-direction: column"><div style="border-
     fstep(1, 'Cable from a phone or computer to <b>IN L</b>; no Bluetooth, no EQ, notifications off. Play the WAV file itself, not a copy from a chat app.'),
     fstep(2, '<b>Set the level:</b> hold <b>MODE</b> at power-on and play the WAV. Turn the volume for <b>green, green, orange</b>, no red. Power off.', [G, G, O, None]),
     fstep(3, 'Hold <b>FREEZE</b> at power-on. The FREEZE light blinks: waiting (no level shown until data arrives).'),
-    fstep(4, 'Play <b>Rain v0.1-beta12 firmware.wav</b> (2 min) from the start, same volume.', [G, G, O, None]),
+    fstep(4, 'Play <b>Rain v0.1-beta13 firmware.wav</b> (2½ min) from the start, same volume.', [G, G, O, None]),
     fstep(5, 'The module restarts by itself: a <b>red fill, then green flashes</b> = Rain is in.', [G, G, G, G]),
     fstep('!', 'Four <b>red</b> blinks = a packet was lost (level, noise or a glitch). Press FREEZE, check the level, play again from the start.', [R, R, R, R], bad=True),
 ]))
