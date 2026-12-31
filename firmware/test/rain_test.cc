@@ -2352,6 +2352,123 @@ static void TestReleaseCurve() {
   CHECK(fabsf(ReleaseSeconds(s.lane[0][LANE_RELEASE]) - 0.65f) < 0.01f, "factory release");
 }
 
+// A short note on lane 1 into one effect; from block 200 to 600, optionally, a
+// held note on lane 2 (organ, no sends) or a tone at the audio input. out: the
+// left channel.
+enum LaterSound { LATER_NOTHING, LATER_LANE, LATER_INPUT };
+static void RenderLevels(LaterSound later, float delay_mix, float reverb_mix,
+                         float lane_volume, float* out_buffer, int blocks, float* duck) {
+  static Processor processor;
+  static uint8_t delay_buffer[kDelayBytes];
+  static int16_t reverb_buffer[poly4::kPlateBufferSize];
+  static int16_t predelay_buffer[poly4::kPredelaySize];
+  static float chorus_buffer[2 * poly4::kChorusBufferSize];
+  static float lane_buffers[kNumLanes * kLaneBufferSize];
+  stmlib::Random::Seed(0x5eed1234u);
+  processor.Init(delay_buffer, kDelayBytes, reverb_buffer, predelay_buffer,
+                 chorus_buffer, lane_buffers);
+  State s;
+  DefaultState(&s);
+  for (int l = 0; l < kNumLanes; ++l) {
+    s.lane[l][LANE_SOUND] = StepValue(SOUND_ORGAN, SOUND_LAST);
+    s.lane[l][LANE_ATTACK] = AttackValue(0.002f);
+    s.lane[l][LANE_RELEASE] = ReleaseValue(0.35f);
+  }
+  s.global[G_DELAY_FEEDBACK] = 0.0f;
+  s.global[G_DELAY_WOW] = 0.0f;
+  s.global[G_REVERB_DECAY] = 0.9f;
+  s.global[G_REVERB_MOD] = 0.0f;
+  for (int i = 0; i <= kNumLanes; ++i) {
+    s.global[G_DELAY_SEND_1 + i] = 0.0f;
+    s.global[G_CHORUS_SEND_1 + i] = 0.0f;
+    s.global[G_REVERB_SEND_1 + i] = 0.0f;
+  }
+  s.global[delay_mix > 0.0f ? G_DELAY_SEND_1 : G_REVERB_SEND_1] = 1.0f;
+  s.global[G_DELAY_MIX] = delay_mix;
+  s.global[G_CHORUS_MIX] = 0.0f;
+  s.global[G_REVERB_MIX] = reverb_mix;
+  s.global[G_LANE_VOLUME_1] = lane_volume;
+  s.global[G_LANE_VOLUME_2] = 1.0f;
+  CalibrationData cal;
+  cal.pitch_offset = 66.67f;
+  cal.pitch_scale = -84.26f;
+  for (int i = 0; i < clouds::ADC_CHANNEL_LAST; ++i) cal.offset[i] = 0.505f;
+  Controls controls;
+  controls.Init(&cal, &s);
+  controls.SetDelayTime(500.0f, processor.max_delay());
+  ShortFrame in[kBlockSize], out[kBlockSize];
+  float phase = 0.0f;
+  for (int b = 0; b < blocks; ++b) {
+    bool on = b >= 200 && b < 600;
+    for (int l = 0; l < 2; ++l) {
+      int start = l ? 200 : 0, stop = l ? 600 : 100;
+      if (l && later != LATER_LANE) continue;
+      if (b != start && b != stop) continue;
+      NoteEvent e = { b == start, 60.0f + 7.0f * l, 1.0f, 0.0f, 60 };
+      processor.NoteOn(l, e);
+    }
+    for (size_t n = 0; n < kBlockSize; ++n) {
+      phase += 440.0f / 32000.0f;
+      if (phase >= 1.0f) phase -= 1.0f;
+      float x = on && later == LATER_INPUT ? sinf(6.2831853f * phase) * 8000.0f : 0.0f;
+      in[n].l = in[n].r = static_cast<short>(x);
+    }
+    processor.Process(controls.processor_params(), in, out, kBlockSize, 0.45f);
+    duck[b] = processor.reverb_duck();
+    for (size_t n = 0; n < kBlockSize; ++n) {
+      out_buffer[b * kBlockSize + n] = 0.5f * (out[n].l + out[n].r);
+    }
+  }
+}
+
+static double WetDb(const float* wet, const float* dry, int from, int to) {
+  double sum = 1e-9;
+  for (int i = from * kBlockSize; i < to * static_cast<int>(kBlockSize); ++i) {
+    double d = wet[i] - dry[i];
+    sum += d * d;
+  }
+  return 10.0 * log10(sum);
+}
+
+static void TestEchoLevelAndDuck() {
+  const int kBlocks = 1400;
+  static float a[kBlocks * kBlockSize], b[kBlocks * kBlockSize];
+  static float silence[kBlocks * kBlockSize];
+  static float duck[kBlocks];
+  // One echo (0.5 s, no feedback) at full send and BLEND: about as loud as
+  // the note it repeats (-1 dB; beta 14: -7), at every lane volume (nothing in the delay limits it).
+  double ratio[2];
+  for (int i = 0; i < 2; ++i) {
+    float volume = i ? 0.5f : 0.25f;
+    RenderLevels(LATER_NOTHING, 1.0f, 0.0f, volume, a, kBlocks, duck);
+    RenderLevels(LATER_NOTHING, 0.0f, 0.0f, volume, b, kBlocks, duck);
+    ratio[i] = WetDb(a, b, 0, kBlocks) - WetDb(b, silence, 0, kBlocks);
+  }
+  CHECK(fabs(ratio[1]) < 2.0, "an echo at full is about as loud as its note (%.1f dB)",
+        ratio[1]);
+  CHECK(fabs(ratio[0] - ratio[1]) < 0.5, "at any lane volume (%.1f, %.1f dB)", ratio[0], ratio[1]);
+
+  // The reverb tail of lane 1's note, alone, under a held note, and after it.
+  double tail[3], after[3];
+  float low[3], high[3];
+  for (int i = 0; i < 3; ++i) {
+    LaterSound later = static_cast<LaterSound>(i);
+    RenderLevels(later, 0.0f, 0.0f, 0.5f, b, kBlocks, duck);
+    RenderLevels(later, 0.0f, 0.7f, 0.5f, a, kBlocks, duck);
+    tail[i] = WetDb(a, b, 400, 600);
+    after[i] = WetDb(a, b, 1200, kBlocks);
+    low[i] = duck[kBlocks - 1];
+    high[i] = duck[599];
+  }
+  CHECK(high[LATER_LANE] > 0.8f && low[LATER_LANE] < 0.1f, "a note ducks, then lets go (%.2f %.2f)",
+        high[LATER_LANE], low[LATER_LANE]);
+  CHECK(tail[1] - tail[0] < -5.0 && tail[1] - tail[0] > -9.0,
+        "the reverb steps back under a note (%.1f dB)", tail[1] - tail[0]);
+  CHECK(fabs(after[1] - after[0]) < 1.0, "and comes back after it (%.1f dB)", after[1] - after[0]);
+  CHECK(fabs(tail[2] - tail[0]) < 0.3, "the audio input leaves it alone (%.1f dB)",
+        tail[2] - tail[0]);
+}
+
 int main() {
   TestScales();
   TestGeneratorClock();
@@ -2385,6 +2502,7 @@ int main() {
   TestRainBanks();
   TestSoundSaves();
   TestReleaseCurve();
+  TestEchoLevelAndDuck();
   printf("%d checks, %d failures\n", checks, failures);
   return failures ? 1 : 0;
 }

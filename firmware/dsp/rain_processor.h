@@ -46,6 +46,19 @@ struct ProcessorParams {
 
 // Lanes level before external audio is summed in (as Overcast's kSynthGain).
 const float kLanesGain = 0.5f;
+// The lanes go into the delay this much louder (+6 dB): the echoes come back
+// louder at every send and BLEND, and the self-oscillation, which the delay's
+// own limiter sets, does not. The audio input's send stays at unity.
+const float kLaneDelayDrive = 2.0f;
+// The reverb steps back under the lanes' notes and comes back in the pauses:
+// its return is multiplied by 1 - kReverbDuck (-8 dB) while the dry lanes are
+// at kReverbDuckLevel (rms) or louder, less below. The audio input does not
+// duck it.
+const float kReverbDuck = 0.6f;
+const float kReverbDuckLevel = 0.05f;
+const float kReverbDuckAttack = 0.2f;     // per block: about 5 ms
+const float kReverbDuckRelease = 0.005f;  // per block: about 200 ms
+const float kReverbDuckSmooth = 0.05f;    // per block: about 20 ms
 const size_t kLaneBufferSize = 512;  // floats per lane (= kEnsembleBufferSize)
 // CPU governor: above this load (measured on the module, per block) the
 // quietest sounding lane fades out (4 ms), at most every kShedCooldown blocks.
@@ -88,6 +101,8 @@ class Processor {
   inline void set_load(float load) { load_ = load; }
   inline uint32_t shed_count() const { return shed_count_; }
   inline float peak() const { return peak_; }
+  // How far the notes are pushing the reverb down: 0 (not) to 1 (fully).
+  inline float reverb_duck() const { return duck_; }
   inline float max_delay() const { return delay_.max_delay(); }
   inline const Lane& lane(int l) const { return lane_[l]; }
 
@@ -130,6 +145,8 @@ class Processor {
   float delay_return_;
   float chorus_return_;
   float reverb_return_;
+  float lanes_level_;    // rms of the dry lanes, fast up, slow down
+  float duck_;
   // Echoes (and the chorus) go on into the later effects as much as the
   // lanes that made them send there: an average of those sends, weighted by
   // how much each lane (and the input) has put into the delay lately (about

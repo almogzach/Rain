@@ -69,6 +69,8 @@ void Processor::Reset() {
   delay_return_ = 0.0f;
   chorus_return_ = 0.0f;
   reverb_return_ = 0.0f;
+  lanes_level_ = 0.0f;
+  duck_ = 0.0f;
   // No routing for echoes and chorus until something has been sent.
   echo_to_chorus_ = 0.0f;
   echo_to_reverb_ = 0.0f;
@@ -151,7 +153,7 @@ void Processor::Process(const ProcessorParams& p, const ShortFrame* input,
       for (size_t n = 0; n < size; ++n) out[n].l = out[n].r = 0.0f;
       lane_[l].Render(p.lane[l], out, size);
       mixed[num_mixed] = out;
-      gain_d[num_mixed] = d * kLanesGain;
+      gain_d[num_mixed] = d * kLanesGain * kLaneDelayDrive;
       gain_c[num_mixed] = c * kLanesGain;
       gain_r[num_mixed] = r * kLanesGain;
       ++num_mixed;
@@ -159,6 +161,7 @@ void Processor::Process(const ProcessorParams& p, const ShortFrame* input,
   }
   float in_d = send_d[kNumLanes], in_c = send_c[kNumLanes], in_r = send_r[kNumLanes];
   float input_energy = 0.0f;
+  float lanes_energy = 0.0f;
   for (size_t n = 0; n < size; ++n) {
     float a = static_cast<float>(input[n].l) * kInputScale;
     float b = static_cast<float>(input[n].r) * kInputScale;
@@ -179,8 +182,11 @@ void Processor::Process(const ProcessorParams& p, const ShortFrame* input,
       rev_l += x * gain_r[k];
       rev_r += y * gain_r[k];
     }
-    buffer_[n].l = dry_l * kLanesGain + a;
-    buffer_[n].r = dry_r * kLanesGain + b;
+    dry_l *= kLanesGain;
+    dry_r *= kLanesGain;
+    lanes_energy += (dry_l + dry_r) * (dry_l + dry_r);
+    buffer_[n].l = dry_l + a;
+    buffer_[n].r = dry_r + b;
     delay_bus_[n].l = del_l;
     delay_bus_[n].r = del_r;
     chorus_bus_[n].l = cho_l;
@@ -193,11 +199,13 @@ void Processor::Process(const ProcessorParams& p, const ShortFrame* input,
   float c_sum = 0.0f, cr_sum = 0.0f;
   for (int l = 0; l <= kNumLanes; ++l) {
     float energy = input_energy;
+    float delay_energy = input_energy;
     if (l < kNumLanes) {
       float e = lane_[l].level() * kLanesGain;
       energy = e * e;
+      delay_energy = energy * kLaneDelayDrive * kLaneDelayDrive;
     }
-    delay_energy_[l] += (send_d[l] * energy - delay_energy_[l]) * kDelayEnergyCoefficient;
+    delay_energy_[l] += (send_d[l] * delay_energy - delay_energy_[l]) * kDelayEnergyCoefficient;
     chorus_energy_[l] += (send_c[l] * energy - chorus_energy_[l]) * kChorusEnergyCoefficient;
     d_sum += delay_energy_[l];
     dc_sum += delay_energy_[l] * send_c[l];
@@ -271,11 +279,18 @@ void Processor::Process(const ProcessorParams& p, const ShortFrame* input,
   chorus_return_ = return_end;
 
   // 4. Plate reverb, wet only, on the reverb bus; returns at the REVERB
-  // page's BLEND.
+  // page's BLEND, less while the lanes play over it.
   ReverbParams reverb = p.reverb;
   reverb.freeze = p.freeze;
   reverb_.Process(reverb, reverb_bus_, wet_, size);
   EqualPower(p.reverb_mix, &unused, &return_end);
+  float lanes_rms = sqrtf(0.25f * lanes_energy * inverse_size);
+  lanes_level_ += (lanes_rms - lanes_level_) *
+      (lanes_rms > lanes_level_ ? kReverbDuckAttack : kReverbDuckRelease);
+  float duck = lanes_level_ * (1.0f / kReverbDuckLevel);
+  if (duck > 1.0f) duck = 1.0f;
+  duck_ += (duck - duck_) * kReverbDuckSmooth;
+  return_end *= 1.0f - kReverbDuck * duck_;
   gain = reverb_return_;
   step = (return_end - gain) * inverse_size;
   reverb_return_ = return_end;

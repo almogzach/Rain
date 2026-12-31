@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.1 beta 15
+
+- **Louder echoes.** The lanes go into the delay 6 dB hotter, so at the same knob settings the echoes come back twice as strong. With a lane's send and the delay's BLEND both full, an echo is about as loud as its note. Self-oscillation is no louder than before. How much the audio input sends is unchanged.
+- **The reverb steps back while notes play.** Its return drops by up to 8 dB under the lanes and comes back in about a fifth of a second when they pause. The audio input does not push it down, but Rain's notes do push down the reverb of the audio input.
+- Both apply to every preset and saved slot. No knob or saved setting changed.
+
 ## v0.1 beta 14
 
 - **RELEASE (LOAD + TEXTURE) is about three times finer where notes turn from short stabs into full notes.** That change used to happen within about 13 degrees of the knob; now it takes about 42 (with a long GATE), from about 9 to 10:30. The range is still 30 ms to 12 s: 0.18 s is at about 8:40, 0.3 s at 11:30, 1.5 s just before 3 o'clock. The longest and shortest times are closer together than before.
