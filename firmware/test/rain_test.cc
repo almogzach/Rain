@@ -2469,6 +2469,81 @@ static void TestEchoLevelAndDuck() {
         tail[2] - tail[0]);
 }
 
+// The echo time with a clock at TRIG, through the panel, the generator and the
+// controls as rain.cc wires them. jitter in ms; the clock stops at stop_at.
+struct EchoTime { float last, min; int changes; bool external; };
+static EchoTime ClockedEcho(int preset, int delay_note, float period, float jitter,
+                            int blocks, int stop_at) {
+  State s;
+  DefaultState(&s);
+  FactoryPreset(preset, &s);
+  if (delay_note >= 0) s.global[G_DELAY_TIME] = StepValue(delay_note, kNumDelayNotes);
+  CalibrationData cal;
+  cal.pitch_offset = 66.67f;
+  cal.pitch_scale = -84.26f;
+  for (int i = 0; i < clouds::ADC_CHANNEL_LAST; ++i) cal.offset[i] = 0.505f;
+  static Controls c;
+  static Generator g;
+  c.Init(&cal, &s);
+  g.Init(1);
+  g.WaitForClock();
+  RawInputs raw;
+  for (int i = 0; i < clouds::ADC_CHANNEL_LAST; ++i) raw.adc[i] = 0.505f;
+  raw.freeze_gate = false;
+  EchoTime r = { 0.0f, 1e9f, 0, false };
+  uint32_t rng = 1;
+  float next = 100.0f, edge = 100.0f;
+  for (int b = 0; b < blocks; ++b) {
+    if (b > edge + 5.0f) {
+      next += period;
+      rng = rng * 1664525u + 1013904223u;
+      edge = next + jitter * (static_cast<float>(rng >> 16) / 32768.0f - 1.0f);
+    }
+    raw.trigger_gate = b >= edge && b < stop_at;
+    c.Process(raw);
+    NoteEvent events[kNumLanes];
+    g.Process(c.generator_params(), events);
+    c.set_external_clock(g.external());
+    c.SetDelayTime(g.tick_ms(), 31990.0f);
+    float ms = c.processor_params().delay.time / 32.0f;
+    if (b > 2000) {
+      if (fabsf(ms - r.last) > 0.01f) ++r.changes;
+      if (ms < r.min) r.min = ms;
+    }
+    r.last = ms;
+    r.external = g.external();
+  }
+  return r;
+}
+
+static void TestClockedEchoTime() {
+  // 24 PPQN at 120 bpm, 16ths, 8ths: every preset keeps echoes.
+  const float periods[3] = { 20.8333f, 125.0f, 250.0f };
+  for (int p = 0; p < kNumSlots; ++p) {
+    for (int i = 0; i < 3; ++i) {
+      EchoTime r = ClockedEcho(p, -1, periods[i], 0.0f, 5000, 1 << 30);
+      CHECK(r.external && r.min > 100.0f && r.last < 1000.0f,
+            "preset %d, %.0f ms clock: echoes at %.0f ms", p + 1, periods[i], r.min);
+    }
+  }
+  // Longer notes stay longer, up to the delay line's 1 s, and the echo is a
+  // power of two away from the clock's own note.
+  float previous = 0.0f;
+  for (int n = 0; n < 8; ++n) {
+    float ms = ClockedEcho(5, n, 125.0f, 0.0f, 4000, 1 << 30).last;
+    CHECK(ms > previous, "delay time %d: %.0f ms after %.0f", n, ms, previous);
+    previous = ms;
+  }
+  // A jittery clock leaves the heads alone.
+  EchoTime j = ClockedEcho(5, 5, 125.0f, 1.0f, 20000, 1 << 30);
+  CHECK(j.changes <= 6, "1 ms of jitter: %d time changes in 18 s", j.changes);
+  // The clock stops: the echoes keep their time.
+  EchoTime before = ClockedEcho(5, 5, 125.0f, 0.0f, 3000, 3000);
+  EchoTime after = ClockedEcho(5, 5, 125.0f, 0.0f, 6000, 3000);
+  CHECK(!after.external && fabsf(after.last - before.last) < 0.02f * before.last,
+        "clock stopped: %.0f ms, was %.0f", after.last, before.last);
+}
+
 int main() {
   TestScales();
   TestGeneratorClock();
@@ -2503,6 +2578,7 @@ int main() {
   TestSoundSaves();
   TestReleaseCurve();
   TestEchoLevelAndDuck();
+  TestClockedEchoTime();
   printf("%d checks, %d failures\n", checks, failures);
   return failures ? 1 : 0;
 }

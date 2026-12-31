@@ -36,6 +36,14 @@ struct RawInputs {
 
 const float kDefaultCvGain = 0.1f;   // normalized ADC units per volt
 const int kClockDelayBlocks = 2;     // lets V/OCT settle before a clock tick
+// Echo times with a clock at TRIG: a tick shorter than this (ms) is doubled
+// until it is not, so that the DELAY page's 1/4..6 ticks stay echoes and in
+// time. Fast clocks and the tempo ratios would otherwise bring the echoes down
+// to 5-60 ms, where they melt into the note.
+const float kMinEchoTick = 220.0f;
+// The echo time follows a clock only when its tick moves by more than this:
+// jitter does not keep the delay's heads crossfading.
+const float kEchoTickTolerance = 0.015f;
 const int kRootAtNoon = 24;          // C1, + 36 for the lanes: C4 at noon
 
 class Controls {
@@ -96,6 +104,7 @@ class Controls {
   ProcessorParams processor_;
   uint32_t clock_;
   bool external_clock_;
+  float clock_tick_;  // the clock's tick the echoes follow, 0 = no clock
 
   float smoothed_[clouds::ADC_CHANNEL_LAST];
   float last_raw_[clouds::ADC_CHANNEL_LAST];

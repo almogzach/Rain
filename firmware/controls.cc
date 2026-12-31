@@ -40,6 +40,7 @@ void Controls::Init(CalibrationData* calibration, State* state,
   state_ = state;
   clock_ = 1;
   external_clock_ = false;
+  clock_tick_ = 0.0f;
   std::fill(&smoothed_[0], &smoothed_[clouds::ADC_CHANNEL_LAST], 0.5f);
   std::fill(&last_raw_[0], &last_raw_[clouds::ADC_CHANNEL_LAST], 0.5f);
   first_block_ = true;
@@ -381,6 +382,15 @@ void Controls::SetDelayTime(float tick_ms, float max_delay_samples) {
     4.0f / 3.0f, 1.5f, 2.0f, 3.0f, 4.0f, 6.0f };
   int index = step_[STEP_DELAY];
   CONSTRAIN(index, 0, kNumDelayNotes - 1);
+  // When the clock stops, the generator keeps its last tick: the echoes
+  // fading out keep their time.
+  if (fabsf(tick_ms - clock_tick_) > kEchoTickTolerance * clock_tick_) {
+    clock_tick_ = external_clock_ ? tick_ms : 0.0f;
+  }
+  if (clock_tick_ > 0.0f) {
+    tick_ms = clock_tick_;
+    while (tick_ms < kMinEchoTick) tick_ms *= 2.0f;
+  }
   float samples = kTicks[index] * tick_ms * (poly4::kSampleRate * 0.001f);
   while (samples > max_delay_samples && samples > 64.0f) {
     samples *= 0.5f;  // too long: half the value

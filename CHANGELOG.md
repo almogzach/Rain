@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.1 beta 16
+
+- **Echoes stay echoes with a fast clock at TRIG.** The delay time follows the clock, and the clock ratio stored in each preset (up to x3) divided it further: with 16ths at 120 bpm the echoes of most presets came 31 to 125 ms after the note, with 24 PPQN 5 to 31 ms, where they melt into it. A clock tick shorter than 220 ms is now doubled until it is not, so the eight presets give at least 100 ms, still in time. Slower clocks are as before unless a ratio makes the tick that short, and so is the module without a clock.
+- **A slightly uneven clock no longer moves the echo time**: it follows changes of more than 1.5%.
+- With a fast clock, the shortest settings of the DELAY page's TIME are longer than before, in saved slots too. Nothing saved changed.
+
 ## v0.1 beta 15
 
 - **Louder echoes.** The lanes go into the delay 6 dB hotter, so at the same knob settings the echoes come back twice as strong. With a lane's send and the delay's BLEND both full, an echo is about as loud as its note. Self-oscillation is no louder than before. How much the audio input sends is unchanged.
