@@ -41,6 +41,15 @@ const float kSnapDecay = 0.965f;    // per block (1 ms)
 const float kSnapOctaves = 2.0f;
 const float kSnapGain = 0.5f;
 
+float ReleaseSeconds(float knob) {
+  CONSTRAIN(knob, 0.0f, 1.0f);
+  int i = 0;
+  while (i < kNumReleasePoints - 2 && knob > kReleaseCurve[i + 1].knob) ++i;
+  const ReleasePoint& a = kReleaseCurve[i];
+  const ReleasePoint& b = kReleaseCurve[i + 1];
+  return ExpMap((knob - a.knob) / (b.knob - a.knob), a.seconds, b.seconds);
+}
+
 void Lane::Init(float* fx_buffer, const fm::Algorithms<6>* algorithms) {
   fx_buffer_ = fx_buffer;
   memset(fx_buffer_, 0, sizeof(float) * kEnsembleBufferSize);
@@ -213,7 +222,7 @@ void Lane::Render(const LaneSoundParams& p, StereoFrame* out, size_t size) {
   // Note envelopes, at block rate.
   const float block = static_cast<float>(size);
   float attack_s = ExpMap(p.attack, kAttackMin, kAttackMax);
-  float release_s = ExpMap(p.release, kReleaseMin, kReleaseMax);
+  float release_s = ReleaseSeconds(p.release);
   float attack_step = block / (attack_s * kSampleRate);
   // -60 dB over the release time.
   float release_coefficient = FastExp2(-9.9658f * block / (release_s * kSampleRate));

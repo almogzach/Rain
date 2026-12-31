@@ -2313,6 +2313,45 @@ static void TestSoundSaves() {
   CHECK(c.processor_params().lane[0].sound == SOUND_DX_PIPES, "the saved sound 13 is back");
 }
 
+// Beta 14: RELEASE has room where notes turn from stabs into full notes, and
+// older saves keep their times.
+static void TestReleaseCurve() {
+  float previous = 0.0f;
+  for (int i = 0; i <= 1000; ++i) {
+    float knob = i / 1000.0f;
+    float s = ReleaseSeconds(knob);
+    CHECK(s > previous, "RELEASE %.3f: longer than before it", knob);
+    CHECK(fabsf(ReleaseValue(s) - knob) < 0.002f, "RELEASE %.3f: there and back", knob);
+    previous = s;
+  }
+  CHECK(fabsf(ReleaseSeconds(0.0f) - 0.03f) < 0.0005f &&
+        fabsf(ReleaseSeconds(1.0f) - 12.0f) < 0.1f, "still 30 ms to 12 s");
+  CHECK(ReleaseValue(0.3f) - ReleaseValue(0.18f) > 0.27f, "room for the stab blend");
+
+  State s, t;
+  DefaultState(&s);
+  Record r;
+  for (int b = 0; b < 256; ++b) {
+    PackRecord(s, &r);
+    float expected = 0.03f * powf(400.0f, b / 255.0f);
+    r.release_curve = 0;
+    r.lane[1][LANE_RELEASE] = b;
+    CHECK(UnpackRecord(r, &t), "a beta 13 save loads");
+    CHECK(fabsf(ReleaseSeconds(t.lane[1][LANE_RELEASE]) / expected - 1.0f) < 0.01f,
+          "a beta 13 save keeps its release (%.3f s, %.3f)",
+          ReleaseSeconds(t.lane[1][LANE_RELEASE]), expected);
+    // Saved again on beta 14, it is not converted twice.
+    PackRecord(t, &r);
+    UnpackRecord(r, &t);
+    CHECK(r.release_curve == 1 &&
+          fabsf(ReleaseSeconds(t.lane[1][LANE_RELEASE]) / expected - 1.0f) < 0.035f,
+          "saved again: the same release");
+  }
+  // Factory presets play the times they are written with.
+  FactoryPreset(4, &s);
+  CHECK(fabsf(ReleaseSeconds(s.lane[0][LANE_RELEASE]) - 0.65f) < 0.01f, "factory release");
+}
+
 int main() {
   TestScales();
   TestGeneratorClock();
@@ -2345,6 +2384,7 @@ int main() {
   TestFmDc();
   TestRainBanks();
   TestSoundSaves();
+  TestReleaseCurve();
   printf("%d checks, %d failures\n", checks, failures);
   return failures ? 1 : 0;
 }

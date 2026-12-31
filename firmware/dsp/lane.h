@@ -26,7 +26,7 @@ struct LaneSoundParams {
   float character;     // 0..1
   float cutoff;        // 0..1 (250 Hz .. 14.4 kHz)
   float attack;        // 0..1 (1 ms .. 8 s)
-  float release;       // 0..1 (30 ms .. 12 s)
+  float release;       // 0..1 (30 ms .. 12 s, see kReleaseCurve)
   float filter_env;    // 0..1: note envelope -> cutoff, up to 3 octaves
 };
 
@@ -34,6 +34,24 @@ const float kAttackMin = 0.001f;    // seconds
 const float kAttackMax = 8.0f;
 const float kReleaseMin = 0.03f;
 const float kReleaseMax = 12.0f;
+
+// RELEASE, knob to seconds (beta 14): exponential between these points. The
+// blend from stabs to full notes (0.18 .. 0.3 s, lane.cc) takes 28% of the
+// travel; on the plain exponential of beta 13 it took 8.5%, and a note went
+// from a click to its full length within a few degrees.
+struct ReleasePoint {
+  float knob;
+  float seconds;
+};
+const int kNumReleasePoints = 5;
+const ReleasePoint kReleaseCurve[kNumReleasePoints] = {
+  { 0.0f, kReleaseMin },
+  { 0.17f, 0.18f },
+  { 0.45f, 0.30f },
+  { 0.78f, 1.5f },
+  { 1.0f, kReleaseMax },
+};
+float ReleaseSeconds(float knob);
 const float kStealFade = 0.004f;    // seconds: a stolen voice fades this fast
 const float kLaneSilent = 0.02f;    // envelope level counted as silent
 const float kNothingToShed = 10.0f;

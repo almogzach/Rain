@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.1 beta 14
+
+- **RELEASE (LOAD + TEXTURE) is about three times finer where notes turn from short stabs into full notes.** That change used to happen within about 13 degrees of the knob; now it takes about 42 (with a long GATE), from about 9 to 10:30. The range is still 30 ms to 12 s: 0.18 s is at about 8:40, 0.3 s at 11:30, 1.5 s just before 3 o'clock. The longest and shortest times are closer together than before.
+- After each press of LOAD the knob carries on from the stored release, and squeezes the rest of the range into the travel that is left. For the finest control, hold LOAD, turn TEXTURE fully left first, then right.
+- **Saved slots and factory presets keep their release times.** Slots saved on beta 14 play a different release if you go back to an older beta.
+
 ## v0.1 beta 13
 
 - **Four new DX7 banks, 128 new sounds.** The sound knob (LOAD + BLEND) now has 13 steps, and TEXTURE picks one of 32 voices in each bank:

@@ -46,6 +46,9 @@ inline float StepValue(int i, int n) {
 // Knob value for an attack (1 ms .. 8 s) or release (30 ms .. 12 s) time.
 float AttackValue(float seconds);
 float ReleaseValue(float seconds);
+// A RELEASE position from up to beta 13 (one exponential) as the position
+// that gives the same time now.
+float ReleaseFromBeta13(float knob);
 
 // The panel at power-on with factory preset 1.
 void DefaultState(State* s);
@@ -67,6 +70,9 @@ const int kRecordVolume = 10;
 // Lane byte 11: how many sounds the knob had when the lane was saved, since
 // the sound is stored as a knob position. 0 (saves up to beta 12) = 12.
 const int kRecordSounds = 11;
+// Which curve RELEASE was saved on, a spare byte up to beta 13: 0 = the plain
+// exponential, 1 = kReleaseCurve (dsp/lane.h). Raise it if the curve changes.
+const uint8_t kRecordReleaseCurve = 1;
 const int kNumSavedGlobals = G_LANE_VOLUME_1;  // the rest is in global[]
 
 struct Record {
@@ -76,7 +82,8 @@ struct Record {
   uint8_t fx_page;
   uint8_t screen;
   uint8_t flags;              // bit 0: octave lock, 1: hold, 2: reverse
-  uint8_t reserved[2];
+  uint8_t release_curve;      // kRecordReleaseCurve
+  uint8_t reserved;
   uint8_t lane[kNumLanes][12];  // 10 parameters, [kRecordVolume], [kRecordSounds]
   uint8_t global[48];         // versions 1-2: 40 bytes, then 8 zero bytes
 };

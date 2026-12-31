@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstring>
 
+#include "rain/dsp/lane.h"
 #include "rain/presets.h"
 
 namespace rain {
@@ -15,7 +16,18 @@ static inline float LogRatio(float x, float min, float max) {
 }
 
 float AttackValue(float seconds) { return LogRatio(seconds, 0.001f, 8.0f); }
-float ReleaseValue(float seconds) { return LogRatio(seconds, 0.03f, 12.0f); }
+
+float ReleaseValue(float seconds) {
+  int i = 0;
+  while (i < kNumReleasePoints - 2 && seconds > kReleaseCurve[i + 1].seconds) ++i;
+  const ReleasePoint& a = kReleaseCurve[i];
+  const ReleasePoint& b = kReleaseCurve[i + 1];
+  return a.knob + (b.knob - a.knob) * LogRatio(seconds, a.seconds, b.seconds);
+}
+
+float ReleaseFromBeta13(float knob) {
+  return ReleaseValue(kReleaseMin * expf(knob * logf(kReleaseMax / kReleaseMin)));
+}
 
 void DefaultState(State* s) {
   FactoryPreset(0, s);
@@ -66,6 +78,7 @@ void PackRecord(const State& s, Record* r) {
   r->lane_index = static_cast<uint8_t>(s.lane_index & 3);
   r->fx_page = static_cast<uint8_t>(s.fx_page & 3);
   r->screen = static_cast<uint8_t>(s.screen);
+  r->release_curve = kRecordReleaseCurve;
   r->flags = (s.octave_lock ? 1 : 0) | (s.hold ? 2 : 0) | (s.reverse ? 4 : 0);
   for (int l = 0; l < kNumLanes; ++l) {
     for (int p = 0; p < LANE_PARAM_LAST; ++p) {
@@ -96,6 +109,9 @@ bool UnpackRecord(const Record& r, State* s) {
   for (int l = 0; l < kNumLanes; ++l) {
     for (int p = 0; p < LANE_PARAM_LAST; ++p) {
       s->lane[l][p] = static_cast<float>(r.lane[l][p]) / 255.0f;
+    }
+    if (r.release_curve == 0) {
+      s->lane[l][LANE_RELEASE] = ReleaseFromBeta13(s->lane[l][LANE_RELEASE]);
     }
     s->global[G_LANE_VOLUME_1 + l] = ByteToVolume(r.lane[l][kRecordVolume]);
     // Saved with another number of sounds: the same sound's new position.
