@@ -92,26 +92,26 @@ The scales, in knob order (notes shown from C; the step light is green for 1–4
 
 STEPS keeps the whole scale over the first fifth of its travel, then drops notes from the right of the last column, down to the root alone over the last tenth.
 
-**Green screens: effects 1–4** (MODE tap, as Overcast). The delay, chorus and reverb are send effects (beta 3; the delay since beta 2): on each of those pages, hold LOAD and turn POSITION, SIZE, DENSITY or TEXTURE to set how much of lane 1, 2, 3 or 4 goes into that effect (BLEND does the same for the audio input). While LOAD is held, the lights show that page's sends: green (brighter = more), dim red for lanes kept out. Each page's BLEND sets how loud that effect comes back; a lane's dry sound always stays as it is, so a lane with no sends is completely dry. The master page has no sends: it works on everything. There, LOAD + POSITION, SIZE, DENSITY or TEXTURE is the volume of lane 1, 2, 3 or 4 (beta 11): noon as it is, left to silent, right to +6 dB; the lights show the volumes (green up to noon, orange above, dim red = silent).
+**Green screens: effects 1–4** (MODE tap, as Overcast). The delay, chorus and reverb are send effects (beta 3; the delay since beta 2): on each of those pages, hold LOAD and turn POSITION, SIZE, DENSITY or TEXTURE to set how much of lane 1, 2, 3 or 4 goes into that effect (BLEND does the same for the audio input). While LOAD is held, the lights show that page's sends: green (brighter = more), dim red for lanes kept out. Each page's BLEND sets how loud that effect comes back; a lane's dry sound always stays as it is, so a lane with no sends is completely dry. The master page has no sends: it works on everything. There, POSITION, SIZE, DENSITY and TEXTURE are the volumes of lanes 1, 2, 3 and 4 (beta 11; without LOAD since beta 17): noon as it is, left to silent, right to +6 dB; the lights show the volumes (green up to noon, orange above, dim red = silent). LOAD + the same knobs: master volume, width, DJ filter, tape; light 4 stays on and the others glow.
 
 - **Echoes take the effects of the lanes that made them:** the delay's echoes go on into the chorus and reverb as much as the lanes feeding the delay send there (an average of their sends, weighted by how loud each lane has been in the delay over the last half second). The chorus goes on into the reverb the same way.
 - **Factory:** piano, vibraphone and the input in the delay; every lane and the input in the chorus and the reverb. Beta 1–2 saves load with every lane in chorus and reverb, their old dry/wet turned into the return level with the same balance.
 
 | Knob | 1 Delay | 2 Chorus | 3 Reverb | 4 Master |
 |---|---|---|---|---|
-| POSITION | Time: ¼ ⅓ ½ ⅔ ¾ 1 1⅓ 1½ 2 3 4 6 ticks | Rate | Pre-delay | Volume |
-| SIZE | Feedback | Depth | Decay | Width |
-| DENSITY | Tone | Tone | Tone | DJ filter |
-| TEXTURE | Wow / flutter | Mode | Modulation | Tape |
+| POSITION | Time: ¼ ⅓ ½ ⅔ ¾ 1 1⅓ 1½ 2 3 4 6 ticks | Rate | Pre-delay | Lane 1 volume |
+| SIZE | Feedback | Depth | Decay | Lane 2 volume |
+| DENSITY | Tone | Tone | Tone | Lane 3 volume |
+| TEXTURE | Wow / flutter | Mode | Modulation | Lane 4 volume |
 | BLEND | Echo level | Chorus level | Reverb level | Global dry/wet |
-| LOAD + POSITION … TEXTURE | Lane 1–4 send | Lane 1–4 send | Lane 1–4 send | Lane 1–4 volume |
+| LOAD + POSITION … TEXTURE | Lane 1–4 send | Lane 1–4 send | Lane 1–4 send | Master volume, width, DJ filter, tape |
 | LOAD + BLEND | Input send | Input send | Input send | Global dry/wet |
 
 **Buttons:**
 
 - MODE: tap to go lanes → generator → FX 1 → 2 → 3 → 4 → generator. Hold 1.5 s to switch PITCH to octaves.
 - MODE + LOAD: play / stop (two green blinks: playing; two red: stopped).
-- LOAD: tap to go back to the lanes, or to the next lane (when it is let go). While it is down all four lights glow in the screen's color; on effect pages 1-3 they show the sends (beta 9), on page 4 the lane volumes (beta 11).
+- LOAD: tap to go back to the lanes, or to the next lane (when it is let go). While it is down all four lights glow in the screen's color; on effect pages 1-3 they show the sends (beta 9); page 4 shows the lane volumes while LOAD is up (beta 17).
 - FREEZE: tap to hold the loop (FREEZE light on). Hold 1 s and let go to turn the reverse delay on or off.
 - FREEZE held + POSITION: browse the 8 presets (beta 4, below). Let go of FREEZE to load the one shown.
 - FREEZE + LOAD: save into the preset (the one browsed to, or the current one), when either button is let go. Hold both 3 s (the lights fill red from 1 s): that slot goes back to its factory preset and plays.

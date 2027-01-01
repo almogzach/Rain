@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.1 beta 17
+
+- **The master page (fourth green page) is flipped.** POSITION, SIZE, DENSITY and TEXTURE alone are now the volumes of lanes 1, 2, 3 and 4. Hold LOAD and turn them for the master volume, width, DJ filter and tape. BLEND is the global dry/wet either way, as before.
+- **Its lights follow:** the page shows the four lane volumes (green up to noon, orange above it, dim red when silent). With LOAD held, light 4 is on and the others glow.
+- The sound, the presets and saved slots have not changed.
+
 ## v0.1 beta 16
 
 - **Echoes stay echoes with a fast clock at TRIG.** The delay time follows the clock, and the clock ratio stored in each preset (up to x3) divided it further: with 16ths at 120 bpm the echoes of most presets came 31 to 125 ms after the note, with 24 PPQN 5 to 31 ms, where they melt into it. A clock tick shorter than 220 ms is now doubled until it is not, so the eight presets give at least 100 ms, still in time. Slower clocks are as before unless a ratio makes the tick that short, and so is the module without a clock.

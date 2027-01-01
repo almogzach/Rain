@@ -636,14 +636,25 @@ static void TestControls() {
         c.processor_params().reverb_send_input < 0.01f,
         "reverb page + LOAD + BLEND: the input's reverb send (%.2f)",
         s.global[G_REVERB_SEND_INPUT]);
+  // Master page (beta 17): the knob alone is lane 1's volume, with LOAD the
+  // master's.
   s.fx_page = 3;
+  s.load_held = false;
   float volume = s.global[G_VOLUME];
   for (int b = 0; b < 300; ++b) {
     SetKnob(&raw, KNOB_POSITION, b / 300.0f);
     c.Process(raw);
   }
   CHECK(s.global[G_VOLUME] == volume && s.global[G_LANE_VOLUME_1] > 0.9f,
-        "master page + LOAD: POSITION is lane 1's volume, not the master's");
+        "master page: POSITION is lane 1's volume, not the master's");
+  s.load_held = true;
+  float lane_volume = s.global[G_LANE_VOLUME_1];
+  for (int b = 0; b < 300; ++b) {
+    SetKnob(&raw, KNOB_POSITION, 1.0f - b / 300.0f);
+    c.Process(raw);
+  }
+  CHECK(s.global[G_VOLUME] < 0.1f && s.global[G_LANE_VOLUME_1] == lane_volume,
+        "master page + LOAD: POSITION is the master volume, not lane 1's");
   s.fx_page = 0;
   s.load_held = false;
   s.screen = SCREEN_LANES;
@@ -748,8 +759,17 @@ static void TestSendLights() {
         "reverb page + LOAD: lane 1 out, others green");
   s.fx_page = 3;
   ui.Paint(t, notes, 0.3f, &frame);
+  CHECK(frame.green[3] == 200 && frame.green[0] > 0 && frame.green[0] < 100 &&
+        frame.green[0] == frame.green[1] && frame.green[0] == frame.green[2] &&
+        frame.red[0] == 0 && frame.red[3] == 0,
+        "master page + LOAD: light 4, the others glow green");
+  for (int i = 0; i < 50; ++i) ui.Tick(t++, up);
+  CHECK(!s.load_held, "LOAD let go");
+  s.screen = SCREEN_FX;   // no knob turned: that was a tap, back to the lanes
+  ui.set_playing(true);   // stopped, the lights breathe
+  ui.Paint(t, notes, 0.3f, &frame);
   CHECK(frame.green[0] > 0 && frame.red[0] == 0 && frame.green[0] == frame.green[3],
-        "master page + LOAD: four lane volumes at noon, green alike");
+        "master page: four lane volumes at noon, green alike");
   uint8_t noon = frame.green[0];
   s.global[G_LANE_VOLUME_1] = 0.0f;
   s.global[G_LANE_VOLUME_2] = 0.25f;
@@ -760,7 +780,6 @@ static void TestSendLights() {
   CHECK(frame.green[1] > 0 && frame.green[1] < noon && frame.red[1] == 0, "lane 2 lower: dimmer");
   CHECK(frame.green[2] > noon && frame.red[2] == frame.green[2], "lane 3 boosted: orange");
   CHECK(frame.green[3] == noon && frame.red[3] == 0, "lane 4 in the detent: noon");
-  for (int i = 0; i < 50; ++i) ui.Tick(t++, up);
 }
 
 
@@ -1264,7 +1283,9 @@ static void TestSendMatrix() {
               "page %d, LOAD + knob %d: its send %d to %.0f (got %d, %d changed)",
               page + 1, k + 1, expected, target, changed, count);
       } else {
-        int expected = k < kNumLanes ? G_LANE_VOLUME_1 + k : G_GLOBAL_MIX;
+        static const int kMaster[kNumKnobs] = {
+          G_VOLUME, G_WIDTH, G_MASTER_FILTER, G_TAPE, G_GLOBAL_MIX };
+        int expected = kMaster[k];
         CHECK(count == 1 && changed == expected && lanes_same &&
               fabsf(s.global[expected] - target) < 0.05f,
               "master page, LOAD + knob %d: %d (got %d, %d changed)", k + 1,
@@ -1481,7 +1502,11 @@ static void TestPressLight() {
     r.ui.Paint(r.t, notes, 0.3f, &f);
     lit = 0;
     for (int i = 0; i < 4; ++i) lit += f.red[i] >= 60 || f.green[i] >= 60;
-    CHECK(lit < 4, "screen %d: back to normal when let go", k);
+    // The master page shows its four lane volumes instead, all at noon here
+    // (with LOAD down, light 4 is brighter than the others).
+    bool volumes = r.s.screen == SCREEN_FX && f.green[0] > 0 &&
+        f.green[0] == f.green[3] && f.red[0] == 0 && f.red[3] == 0;
+    CHECK(lit < 4 || volumes, "screen %d: back to normal when let go", k);
   }
 }
 
@@ -2027,21 +2052,39 @@ static void TestLaneVolumes() {
   for (int i = 0; i < 5; ++i) { tick(mode, 80); tick(up_, 60); }
   CHECK(p.screen == SCREEN_FX && p.fx_page == 3, "MODE to the master page");
   float master = p.global[G_VOLUME], width = p.global[G_WIDTH];
-  tick(load, 100);
+  tick(up_, 100);
   for (int b = 0; b < 300; ++b) {
     SetKnob(&raw, KNOB_POSITION, 0.5f - 0.5f * b / 299.0f);
     SetKnob(&raw, KNOB_SIZE, 0.5f + 0.5f * b / 299.0f);
-    tick(load, 1);
+    tick(up_, 1);
   }
-  tick(load, 200);
-  tick(up_, 100);
-  CHECK(p.screen == SCREEN_FX && p.lane_index == 0, "letting go of LOAD stays on the page");
+  tick(up_, 200);
   CHECK(c.processor_params().lane[0].volume == 0.0f &&
         c.processor_params().lane[1].volume > 0.99f &&
         c.processor_params().lane[2].volume == 0.5f &&
         c.processor_params().lane[3].volume == 0.5f, "lanes 1 and 2 turned (%.2f %.2f)",
         c.processor_params().lane[0].volume, c.processor_params().lane[1].volume);
   CHECK(p.global[G_VOLUME] == master && p.global[G_WIDTH] == width, "the master stays");
+  // LOAD held: the other three master knobs, and the lanes stay.
+  float filter = p.global[G_MASTER_FILTER], tape = p.global[G_TAPE];
+  tick(load, 100);
+  for (int b = 0; b < 300; ++b) {
+    SetKnob(&raw, KNOB_SIZE, 1.0f - b / 299.0f);
+    SetKnob(&raw, KNOB_DENSITY, 0.5f - 0.5f * b / 299.0f);
+    SetKnob(&raw, KNOB_TEXTURE, 0.5f + 0.5f * b / 299.0f);
+    tick(load, 1);
+  }
+  tick(load, 200);
+  tick(up_, 100);
+  CHECK(p.screen == SCREEN_FX && p.fx_page == 3 && p.lane_index == 0,
+        "letting go of LOAD stays on the page");
+  CHECK(c.processor_params().master.width < 0.01f && c.processor_params().master.filter < 0.01f &&
+        c.processor_params().master.tape > 0.99f && filter > 0.1f && tape < 0.9f,
+        "LOAD + SIZE, DENSITY, TEXTURE: width, DJ filter, tape");
+  CHECK(c.processor_params().lane[0].volume == 0.0f &&
+        c.processor_params().lane[1].volume > 0.99f &&
+        c.processor_params().lane[2].volume == 0.5f &&
+        c.processor_params().lane[3].volume == 0.5f, "the lane volumes stay");
   PresetSlots slots;
   State scratch;
   slots.Init(NULL, &scratch);

@@ -92,7 +92,7 @@ enum GlobalParam {
   G_REVERB_TONE,
   G_REVERB_MOD,
   G_REVERB_MIX,
-  // Master (green page 4).
+  // Master (green page 4, LOAD held since beta 17).
   G_VOLUME,
   G_WIDTH,
   G_MASTER_FILTER,  // DJ filter: LP left, HP right, off at noon
@@ -115,9 +115,10 @@ enum GlobalParam {
   G_REVERB_SEND_3,
   G_REVERB_SEND_4,
   G_REVERB_SEND_INPUT,
-  // Master page, LOAD held: the volume of each lane (beta 11), ahead of its
-  // sends. 0.5 = as it is, 0 = silent, 1 = +6 dB, like G_VOLUME. BLEND stays
-  // the global dry/wet.
+  // Master page: the volume of each lane (beta 11; on the knobs themselves,
+  // without LOAD, since beta 17), ahead of its
+  // sends. 0.5 = as it is, 0 = silent, 1 = +6 dB, like G_VOLUME. BLEND is
+  // the global dry/wet with and without LOAD.
   G_LANE_VOLUME_1,
   G_LANE_VOLUME_2,
   G_LANE_VOLUME_3,
@@ -149,11 +150,11 @@ enum Layer {
   LAYER_FX_1,
   LAYER_FX_2,
   LAYER_FX_3,
-  LAYER_FX_4,
+  LAYER_FX_4,          // master page: the lane volumes (beta 17)
   LAYER_DELAY_SENDS,   // delay page + LOAD held
   LAYER_CHORUS_SENDS,  // chorus page + LOAD held
   LAYER_REVERB_SENDS,  // reverb page + LOAD held
-  LAYER_LANE_VOLUMES,  // master page + LOAD held
+  LAYER_MASTER,        // master page + LOAD held: volume, width, filter, tape
   LAYER_LAST
 };
 
@@ -198,8 +199,8 @@ inline int LayerParam(int layer, int knob) {
     { kGlobalBase + G_REVERB_PREDELAY, kGlobalBase + G_REVERB_DECAY,
       kGlobalBase + G_REVERB_TONE, kGlobalBase + G_REVERB_MOD,
       kGlobalBase + G_REVERB_MIX },
-    { kGlobalBase + G_VOLUME, kGlobalBase + G_WIDTH,
-      kGlobalBase + G_MASTER_FILTER, kGlobalBase + G_TAPE,
+    { kGlobalBase + G_LANE_VOLUME_1, kGlobalBase + G_LANE_VOLUME_2,
+      kGlobalBase + G_LANE_VOLUME_3, kGlobalBase + G_LANE_VOLUME_4,
       kGlobalBase + G_GLOBAL_MIX },
     { kGlobalBase + G_DELAY_SEND_1, kGlobalBase + G_DELAY_SEND_2,
       kGlobalBase + G_DELAY_SEND_3, kGlobalBase + G_DELAY_SEND_4,
@@ -210,8 +211,8 @@ inline int LayerParam(int layer, int knob) {
     { kGlobalBase + G_REVERB_SEND_1, kGlobalBase + G_REVERB_SEND_2,
       kGlobalBase + G_REVERB_SEND_3, kGlobalBase + G_REVERB_SEND_4,
       kGlobalBase + G_REVERB_SEND_INPUT },
-    { kGlobalBase + G_LANE_VOLUME_1, kGlobalBase + G_LANE_VOLUME_2,
-      kGlobalBase + G_LANE_VOLUME_3, kGlobalBase + G_LANE_VOLUME_4,
+    { kGlobalBase + G_VOLUME, kGlobalBase + G_WIDTH,
+      kGlobalBase + G_MASTER_FILTER, kGlobalBase + G_TAPE,
       kGlobalBase + G_GLOBAL_MIX },
   };
   return kMap[layer][knob];

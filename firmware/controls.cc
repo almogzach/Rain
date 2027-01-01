@@ -150,7 +150,7 @@ void Controls::ProcessKnobs() {
       break;
     default:
       // LOAD layers: the sends of the delay, chorus and reverb pages, the
-      // lane volumes on the master page.
+      // master's own settings on page 4 (its knobs are the lane volumes).
       if (state_->load_held) {
         layer = LAYER_DELAY_SENDS + (state_->fx_page & 3);
       } else {
