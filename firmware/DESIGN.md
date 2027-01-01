@@ -109,7 +109,8 @@ STEPS keeps the whole scale over the first fifth of its travel, then drops notes
 
 **Buttons:**
 
-- MODE: tap to go lanes → generator → FX 1 → 2 → 3 → 4 → generator. Hold 1.5 s to switch PITCH to octaves.
+- MODE: tap to go lanes → generator → FX 1 → 2 → 3 → 4 → generator. Hold 1.5 s (beta 19): straight to the master page (FX 4), from any screen; it opens while MODE is still down, and a moving knob or CV does not cancel it.
+- MODE + FREEZE held together 1.5 s: PITCH in octaves on/off (until beta 18, MODE alone). Counted from the second press; neither button does anything else then.
 - MODE + LOAD: play / stop (two green blinks: playing; two red: stopped).
 - LOAD: tap to go back to the lanes, or to the next lane (when it is let go). While it is down all four lights glow in the screen's color; on effect pages 1-3 they show the sends (beta 9); page 4 shows the lane volumes while LOAD is up (beta 17).
 - FREEZE: tap to hold the loop (FREEZE light on). Hold 1 s and let go to turn the reverse delay on or off.

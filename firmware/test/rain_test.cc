@@ -707,7 +707,10 @@ static void TestUi() {
   tap(SWITCH_FREEZE, 1200);
   CHECK(s.reverse && !s.hold, "FREEZE hold: reverse delay, hold unchanged");
   tap(SWITCH_MODE, 1600);
-  CHECK(s.octave_lock && s.screen == SCREEN_LANES, "MODE hold: octave lock");
+  CHECK(!s.octave_lock && s.screen == SCREEN_FX && s.fx_page == 3,
+        "MODE hold: the master page");
+  tap(SWITCH_LOAD, 80);
+  CHECK(s.screen == SCREEN_LANES && s.lane_index == 1, "LOAD: back to the lane");
   // FREEZE + LOAD: save.
   bool both[SWITCH_LAST] = { false, true, false };
   for (int i = 0; i < 30; ++i) ui.Tick(t++, both);
@@ -1478,6 +1481,88 @@ static void TestContactGaps() {
   CHECK(f.ui.TakeRequest() == UI_REQUEST_NONE, "FREEZE + LOAD, a gap: no save yet");
   f.Run(60, false, false, false);
   CHECK(f.ui.TakeRequest() == UI_REQUEST_SAVE_PRESET, "let go: one save");
+}
+
+// Beta 19: MODE held goes to the master page from every screen; MODE + FREEZE
+// held switches PITCH to octaves. MODE taps and MODE + LOAD are unchanged.
+static void TestModeHold() {
+  for (int k = 0; k < 6; ++k) {
+    ButtonRig r(false, false);
+    r.Run(1500, false, false, false);
+    r.s.screen = k == 0 ? SCREEN_LANES : (k == 1 ? SCREEN_GENERATOR : SCREEN_FX);
+    r.s.fx_page = k < 2 ? 1 : k - 2;
+    int screen = r.s.screen, page = r.s.fx_page;
+    r.Run(1400, true, false, false);
+    CHECK(r.s.screen == screen && r.s.fx_page == page, "start %d: not before 1.5 s", k);
+    r.Run(150, true, false, false);
+    CHECK(r.s.screen == SCREEN_FX && r.s.fx_page == 3, "start %d: master page while held", k);
+    uint32_t notes[kNumLanes] = { 0, 0, 0, 0 };
+    LedFrame f;
+    r.ui.Paint(r.t, notes, 0.3f, &f);
+    CHECK(f.green[0] > 0 && f.green[1] > 0 && f.green[2] > 0 && f.green[3] > 0,
+          "start %d: the lane volumes show at once", k);
+    r.Run(3000, true, false, false);
+    r.Run(100, false, false, false);
+    CHECK(r.s.screen == SCREEN_FX && r.s.fx_page == 3 && !r.s.octave_lock &&
+          r.play_toggles == 0, "start %d: still there when let go", k);
+    r.Run(80, true, false, false);
+    r.Run(100, false, false, false);
+    CHECK(r.s.screen == SCREEN_GENERATOR, "start %d: then a tap goes on", k);
+  }
+  {
+    // MODE + LOAD held long: play / stop only.
+    ButtonRig r(false, false);
+    r.Run(1500, false, false, false);
+    r.Run(100, true, false, false);
+    r.Run(3000, true, true, false);
+    r.Run(100, false, false, false);
+    CHECK(r.play_toggles == 1 && r.s.screen == SCREEN_LANES && r.s.lane_index == 0,
+          "MODE + LOAD held: one play / stop, same screen");
+  }
+  {
+    // A moving knob (or CV summed with it) does not spoil the hold, but still
+    // cancels a tap.
+    ButtonRig r(false, false);
+    RawInputs in;
+    memset(&in, 0, sizeof(in));
+    for (int i = 0; i < clouds::ADC_CHANNEL_LAST; ++i) in.adc[i] = 0.5f;
+    auto wobble = [&](int ms, bool mode) {
+      for (int i = 0; i < ms; ++i) {
+        in.adc[clouds::ADC_POSITION_POTENTIOMETER_CV] = (r.t / 100) & 1 ? 0.3f : 0.7f;
+        r.c.Process(in);
+        r.Run(1, mode, false, false);
+      }
+    };
+    wobble(1500, false);
+    wobble(400, true);
+    wobble(100, false);
+    CHECK(r.s.screen == SCREEN_LANES, "a tap with a knob turned: cancelled");
+    wobble(1600, true);
+    CHECK(r.s.screen == SCREEN_FX && r.s.fx_page == 3, "a hold with a knob moving: master page");
+  }
+  // MODE + FREEZE, either one first: octaves, and nothing else.
+  for (int first = 0; first < 2; ++first) {
+    ButtonRig r(false, false);
+    r.Run(1500, false, false, false);
+    for (int n = 1; n <= 2; ++n) {
+      r.Run(1000, first == 0, false, first == 1);
+      r.Run(1400, true, false, true);
+      CHECK(r.s.octave_lock == (n == 2), "MODE + FREEZE: not before 1.5 s together");
+      r.Run(200, true, false, true);
+      CHECK(r.s.octave_lock == (n == 1), "MODE + FREEZE: octaves (%d)", n);
+      r.Run(2000, true, false, true);
+      r.Run(100, first == 0, false, first == 1);
+      r.Run(100, false, false, false);
+      CHECK(r.s.octave_lock == (n == 1) && r.s.screen == SCREEN_LANES && !r.s.hold &&
+            !r.s.reverse && !r.s.freeze_held && r.ui.TakeRequest() == UI_REQUEST_NONE,
+            "MODE + FREEZE: nothing else changed (%d)", n);
+    }
+    // Both pressed for a moment: each does its tap, as before.
+    r.Run(80, true, false, true);
+    r.Run(100, false, false, false);
+    CHECK(r.s.hold && r.s.screen == SCREEN_GENERATOR && !r.s.octave_lock,
+          "quick overlapping taps still work");
+  }
 }
 
 static void TestPressLight() {
@@ -2842,6 +2927,7 @@ int main() {
   TestSendMatrix();
   TestInputMeter();
   TestContactGaps();
+  TestModeHold();
   TestPressLight();
   TestPowerOnHolds();
   TestTape();

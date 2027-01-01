@@ -10,7 +10,8 @@
 //                       knobs alone: volume of lanes 1-4)
 //  MODE tap             lanes -> generator (red) -> FX pages 1-4 (green)
 //                       -> generator ...
-//  MODE hold 1.5 s      PITCH in octaves on/off
+//  MODE hold 1.5 s      straight to the master page (FX page 4), from any screen
+//  MODE + FREEZE held 1.5 s   PITCH in octaves on/off
 //  MODE + LOAD          stop / play (at the second press); stopped, the
 //                       lights breathe
 //  FREEZE tap           hold the loop (locked whatever LOCK says) on/off

@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.1 beta 19
+
+- **Hold MODE for 1.5 s to go straight to the master page** (fourth green page, the lane volumes), from any screen. It opens while MODE is still held. Turning a knob, or CV at POSITION or DENSITY, does not cancel the hold.
+- **PITCH in octaves has moved** from holding MODE to holding **MODE + FREEZE** together for 1.5 s. Two green blinks: on; two red: off.
+- MODE taps, MODE + LOAD (play / stop) and MODE at power-on (level meter) work as before. The sound, the presets and saved slots have not changed.
+
 ## v0.1 beta 18
 
 - **The outputs can be split: dry on OUT L, effects on OUT R.** On the master page (fourth green page), hold LOAD and turn BLEND: the left half is stereo, as before, the right half is split. Each output is then mono. The four lanes and the audio input come out of OUT L; the echoes, chorus and reverb come out of OUT R.

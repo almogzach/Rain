@@ -85,9 +85,16 @@ void Ui::Tick(uint32_t now, const bool* debounced) {
     } else if (pressed[i] && !consumed_[i] && !long_fired_[i]) {
       // FREEZE acts on release (tap, 1 s hold, or a browse), see below.
       if (i == SWITCH_FREEZE) continue;
-      if (travel - knob_travel_at_press_[i] > kShiftTravel) {
+      uint32_t since = press_time_[i];
+      if (i == SWITCH_MODE && was_pressed_[SWITCH_FREEZE] &&
+          static_cast<int32_t>(press_time_[SWITCH_FREEZE] - since) > 0) {
+        since = press_time_[SWITCH_FREEZE];  // MODE + FREEZE: from the second
+      }
+      if (i == SWITCH_LOAD && travel - knob_travel_at_press_[i] > kShiftTravel) {
         consumed_[i] = true;  // a knob was turned: LOAD layer use
-      } else if (now - press_time_[i] >= kLongHold) {
+      } else if (now - since >= kLongHold) {
+        // MODE has no knob layer: a hold counts even while a knob (or CV at
+        // POSITION or DENSITY, summed with it) moves.
         long_fired_[i] = true;
         OnLongPress(i, now);
       }
@@ -128,7 +135,7 @@ void Ui::OnPress(int i, uint32_t now) {
       ((i == SWITCH_MODE && was_pressed_[SWITCH_LOAD]) ||
        (i == SWITCH_LOAD && was_pressed_[SWITCH_MODE]));
   if (play) {
-    // No screen or lane change, and no octave lock, from these presses.
+    // No screen or lane change, and no master page, from these presses.
     consumed_[SWITCH_MODE] = consumed_[SWITCH_LOAD] = true;
     play_toggle_ = true;
     feedback_ = FEEDBACK_TOGGLE;
@@ -208,6 +215,16 @@ void Ui::OnLongPress(int i, uint32_t now) {
   if (mode_ != UI_MODE_NORMAL) return;
   switch (i) {
     case SWITCH_MODE:
+      if (combo_) break;  // FREEZE + LOAD is busy saving
+      if (!was_pressed_[SWITCH_FREEZE]) {
+        // Straight to the master page, from any screen.
+        state_->fx_page = kNumFxPages - 1;
+        state_->screen = SCREEN_FX;
+        break;
+      }
+      if (Browsed()) break;  // FREEZE is picking a preset
+      consumed_[SWITCH_FREEZE] = true;  // no loop hold or reverse on release
+      state_->freeze_held = false;
       state_->octave_lock = !state_->octave_lock;
       feedback_ = FEEDBACK_TOGGLE;
       feedback_on_ = state_->octave_lock;
