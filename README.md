@@ -13,7 +13,7 @@ Alternative firmware for the Mutable Instruments **Clouds** module. A Marbles-st
 - **13 sounds:** Strings, Organ, Choir, FM, and the 6-operator DX7 engine with nine banks (bass and synth; keys, mallets and bells; organ, pads and strings; orchestra; electric pianos; and, since beta 13, pads and ambience; soft organs, winds and voices; drums; pipes, wood and metal).
 - **The generator:** 12 scales (major, the modes, harmonic minor, pentatonics, Hijaz, In-sen, whole tone). STEPS thins a scale to its strongest notes, down to the root. LOCK works like Marbles' DÉJÀ VU: each lane keeps its last draws in a loop of 1 to 16 steps and plays them again, holds them, or shuffles them. Jitter, gate, dynamics and stereo scatter shape each note.
 - **Clock and key:** a clock into TRIG drives everything, with ratios from ÷4 to ×4; with no clock, an internal tempo of 30–180 BPM (beta 8: start and stop with MODE + LOAD). PITCH and V/OCT set the key.
-- **Effects:** a tape delay in time with the clock, with a send for each lane and the input; a volume for each lane; chorus (4 modes); plate reverb; master (volume, width, DJ filter, tape, dry/wet). The audio input runs through the effects too.
+- **Effects:** a tape delay in time with the clock, with a send for each lane and the input; a volume for each lane; chorus (4 modes); plate reverb; master (volume, width, DJ filter, tape, dry/wet, stereo or dry / effects outputs). The audio input runs through the effects too.
 - **Factory sound on power-up:** a DX7 electric piano, a vibraphone, a slow string line and a choir, in C dorian at 73 BPM. It plays as soon as you patch the outputs.
 
 ## Flashing

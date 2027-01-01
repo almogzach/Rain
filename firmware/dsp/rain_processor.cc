@@ -56,6 +56,7 @@ void Processor::Init(uint8_t* delay_buffer, size_t delay_buffer_size,
   shed_cooldown_ = 0;
   shed_count_ = 0;
   global_mix_ = 1.0f;
+  split_ = 0.0f;
   peak_ = 0.0f;
 }
 
@@ -97,6 +98,7 @@ void Processor::Process(const ProcessorParams& p, const ShortFrame* input,
   if (reset_) {
     reset_ = false;
     Reset();
+    split_ = p.split_outputs ? 1.0f : 0.0f;   // silent here: no crossfade
   }
   // 0. CPU governor: past kShedLoad, the quietest lane fades out.
   if (shed_cooldown_ > 0) --shed_cooldown_;
@@ -307,14 +309,38 @@ void Processor::Process(const ProcessorParams& p, const ShortFrame* input,
   float global = global_mix_;
   float global_step = (p.global_mix - global_mix_) * inverse_size;
   global_mix_ = p.global_mix;
-  for (size_t n = 0; n < size; ++n) {
-    global += global_step;
-    buffer_[n].l = (buffer_[n].l + returns_[n].l * global) * kSendMixTrim;
-    buffer_[n].r = (buffer_[n].r + returns_[n].r * global) * kSendMixTrim;
+  // Outputs split (beta 18): the dry lanes and the audio input on the left,
+  // the returns on the right, each summed to mono. Switching crossfades.
+  float split = split_;
+  if (split <= 0.0f && !p.split_outputs) {
+    for (size_t n = 0; n < size; ++n) {
+      global += global_step;
+      buffer_[n].l = (buffer_[n].l + returns_[n].l * global) * kSendMixTrim;
+      buffer_[n].r = (buffer_[n].r + returns_[n].r * global) * kSendMixTrim;
+    }
+  } else {
+    float change = static_cast<float>(size) / (kSplitFadeTime * kSampleRate);
+    float split_end = p.split_outputs ? split + change : split - change;
+    CONSTRAIN(split_end, 0.0f, 1.0f);
+    float split_step = (split_end - split) * inverse_size;
+    for (size_t n = 0; n < size; ++n) {
+      global += global_step;
+      split += split_step;
+      float wet_l = returns_[n].l * global;
+      float wet_r = returns_[n].r * global;
+      float dry = 0.5f * (buffer_[n].l + buffer_[n].r);
+      float wet = kSplitWetSum * (wet_l + wet_r);
+      float l = buffer_[n].l + wet_l;
+      float r = buffer_[n].r + wet_r;
+      buffer_[n].l = (l + (dry - l) * split) * kSendMixTrim;
+      buffer_[n].r = (r + (wet - r) * split) * kSendMixTrim;
+    }
+    split_ = split_end;
   }
 
-  // 6. Master: width, volume, tape, DJ filter, limiter.
-  master_.Process(p.master, buffer_, size);
+  // 6. Master: width (not across split outputs), volume, tape, DJ filter,
+  // limiter.
+  master_.Process(p.master, buffer_, size, split_);
 
   // 7. Mute ramp (flash writes), play / stop, level meter, output.
   float level = output_level * 32767.0f;

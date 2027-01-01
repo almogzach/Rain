@@ -1,1 +1,1 @@
-VERSION = 0.1-beta17
+VERSION = 0.1-beta18

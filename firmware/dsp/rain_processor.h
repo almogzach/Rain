@@ -40,6 +40,7 @@ struct ProcessorParams {
   poly4::ReverbParams reverb;
   float reverb_mix;            // the reverb return level
   float global_mix;
+  bool split_outputs;          // dry on OUT L, effects on OUT R, each mono
   MasterParams master;
   bool freeze;
 };
@@ -59,6 +60,12 @@ const float kReverbDuckLevel = 0.05f;
 const float kReverbDuckAttack = 0.2f;     // per block: about 5 ms
 const float kReverbDuckRelease = 0.005f;  // per block: about 200 ms
 const float kReverbDuckSmooth = 0.05f;    // per block: about 20 ms
+// The effects out, summed to mono, is this much of each side: 0.8 instead of
+// 0.5 because echoes, chorus and reverb differ left and right and partly
+// cancel (about 4 dB, measured over the presets). So dry and effects keep
+// their stereo balance when both outs are mixed at the same level.
+const float kSplitWetSum = 0.8f;
+const float kSplitFadeTime = 0.02f;  // s, between stereo and split outputs
 const size_t kLaneBufferSize = 512;  // floats per lane (= kEnsembleBufferSize)
 // CPU governor: above this load (measured on the module, per block) the
 // quietest sounding lane fades out (4 ms), at most every kShedCooldown blocks.
@@ -131,6 +138,7 @@ class Processor {
   int32_t shed_cooldown_;
   uint32_t shed_count_;
   float global_mix_;
+  float split_;          // 0 = stereo, 1 = split, between while it switches
   float peak_;
 
   // Effects as sends: each has its bus (what the lanes send) and a return

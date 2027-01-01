@@ -275,6 +275,7 @@ void FactoryPreset(int n, State* s) {
   g[G_WIDTH] = p.width;
   g[G_MASTER_FILTER] = p.dj_filter;
   g[G_TAPE] = p.tape;
+  g[G_OUTPUTS] = 0.0f;  // stereo
   g[G_GLOBAL_MIX] = p.global_mix;
   for (int i = 0; i <= kNumLanes; ++i) {
     g[G_DELAY_SEND_1 + i] = p.delay_send[i];

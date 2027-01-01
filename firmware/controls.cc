@@ -226,6 +226,12 @@ void Controls::ProcessKnobs() {
 
     int param = LayerParam(layer_, k);
     float* value = ParamPtr(state_, param);
+    if (param == kGlobalBase + G_OUTPUTS) {
+      // A switch: where the knob points, as soon as it is turned. No relative
+      // takeover, which could ask for the far end of the travel.
+      *value = OutputsValue(tracked, *value);
+      continue;
+    }
     if (!caught_[k]) {
       // Relative takeover: the value moves with the knob from where it is,
       // scaled so that both reach the end of travel together.
@@ -369,6 +375,7 @@ void Controls::BuildParams() {
   processor_.master.filter = gv[G_MASTER_FILTER];
   processor_.master.tape = gv[G_TAPE];
   processor_.global_mix = gv[G_GLOBAL_MIX];
+  processor_.split_outputs = OutputsSplit(gv[G_OUTPUTS]);
   processor_.delay_send_input = gv[G_DELAY_SEND_INPUT];
   processor_.chorus_send_input = gv[G_CHORUS_SEND_INPUT];
   processor_.reverb_send_input = gv[G_REVERB_SEND_INPUT];

@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.1 beta 18
+
+- **The outputs can be split: dry on OUT L, effects on OUT R.** On the master page (fourth green page), hold LOAD and turn BLEND: the left half is stereo, as before, the right half is split. Each output is then mono. The four lanes and the audio input come out of OUT L; the echoes, chorus and reverb come out of OUT R.
+- **Its lights:** with LOAD held on that page, lights 1 and 2 turn orange when split. In stereo they glow green, as before.
+- While split, BLEND alone is the level of OUT R and leaves OUT L as it is. The master volume, DJ filter and tape work on both outputs, WIDTH does nothing, and each output has its own limiter, so loud effects do not pull the dry sound down.
+- The switch goes where the knob points as soon as it is turned. LOAD + BLEND no longer changes the global dry/wet; BLEND alone still does.
+- **Saved with each preset.** Factory presets and older saves are stereo and sound exactly as in beta 17. Going back to beta 17 is safe: it plays a split slot in stereo.
+
 ## v0.1 beta 17
 
 - **The master page (fourth green page) is flipped.** POSITION, SIZE, DENSITY and TEXTURE alone are now the volumes of lanes 1, 2, 3 and 4. Hold LOAD and turn them for the master volume, width, DJ filter and tape. BLEND is the global dry/wet either way, as before.

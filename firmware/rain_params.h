@@ -118,11 +118,14 @@ enum GlobalParam {
   // Master page: the volume of each lane (beta 11; on the knobs themselves,
   // without LOAD, since beta 17), ahead of its
   // sends. 0.5 = as it is, 0 = silent, 1 = +6 dB, like G_VOLUME. BLEND is
-  // the global dry/wet with and without LOAD.
+  // the global dry/wet.
   G_LANE_VOLUME_1,
   G_LANE_VOLUME_2,
   G_LANE_VOLUME_3,
   G_LANE_VOLUME_4,
+  // Master page, LOAD + BLEND (beta 18): what the outputs carry. Always 0
+  // (stereo) or 1 (dry on OUT L, effects on OUT R, each mono).
+  G_OUTPUTS,
   G_LAST
 };
 
@@ -154,7 +157,8 @@ enum Layer {
   LAYER_DELAY_SENDS,   // delay page + LOAD held
   LAYER_CHORUS_SENDS,  // chorus page + LOAD held
   LAYER_REVERB_SENDS,  // reverb page + LOAD held
-  LAYER_MASTER,        // master page + LOAD held: volume, width, filter, tape
+  LAYER_MASTER,        // master page + LOAD held: volume, width, filter, tape,
+                       // outputs
   LAYER_LAST
 };
 
@@ -175,6 +179,16 @@ inline float LaneVolume(float knob) {
   float d = knob - kLaneVolumeNoon;
   return d > -kLaneVolumeDetent && d < kLaneVolumeDetent ? kLaneVolumeNoon
                                                          : knob;
+}
+
+// The outputs: a switch on a knob, the left half stereo, the right half split.
+// Within this far of noon it stays as it was.
+const float kOutputsDetent = 0.04f;
+inline bool OutputsSplit(float value) { return value >= 0.5f; }
+inline float OutputsValue(float knob, float current) {
+  if (knob > 0.5f + kOutputsDetent) return 1.0f;
+  if (knob < 0.5f - kOutputsDetent) return 0.0f;
+  return current;
 }
 
 // A parameter: lane parameters are 0..kLaneParams-1, globals follow.
@@ -213,7 +227,7 @@ inline int LayerParam(int layer, int knob) {
       kGlobalBase + G_REVERB_SEND_INPUT },
     { kGlobalBase + G_VOLUME, kGlobalBase + G_WIDTH,
       kGlobalBase + G_MASTER_FILTER, kGlobalBase + G_TAPE,
-      kGlobalBase + G_GLOBAL_MIX },
+      kGlobalBase + G_OUTPUTS },
   };
   return kMap[layer][knob];
 }

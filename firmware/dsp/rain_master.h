@@ -8,6 +8,9 @@
 // look-ahead peak limiter (-1 dBFS, 1 ms look-ahead, 150 ms release). The
 // limiter only acts on peaks: below the threshold the signal is untouched,
 // so even full volume never clips.
+// With the outputs split (beta 18: dry left, effects right) the width stage,
+// which would mix them together again, is bypassed, and each side has its own
+// limiter gain, so that loud effects do not dip the dry out.
 
 #ifndef RAIN_DSP_RAIN_MASTER_H_
 #define RAIN_DSP_RAIN_MASTER_H_
@@ -64,20 +67,23 @@ class Master {
     tape_amount_ = 0.0f;
     tape_lp_[0] = tape_lp_[1] = 0.0f;
     volume_ = 1.0f;
-    gain_ = 1.0f;
-    previous_target_ = 1.0f;
+    gain_[0] = gain_[1] = 1.0f;
+    previous_target_[0] = previous_target_[1] = 1.0f;
     gain_reduction_ = 0.0f;
     for (size_t n = 0; n < kBlockSize; ++n) {
       delayed_[n].l = delayed_[n].r = 0.0f;
     }
   }
 
-  // Processes a block in place (output delayed by one block).
-  void Process(const MasterParams& p, StereoFrame* io, size_t size) {
+  // Processes a block in place (output delayed by one block). split: 0 =
+  // the sides are one stereo mix, 1 = two separate signals.
+  void Process(const MasterParams& p, StereoFrame* io, size_t size,
+               float split = 0.0f) {
     float inverse_size = 1.0f / static_cast<float>(size);
 
     // --- Width.
     float side_gain = 2.0f * p.width;
+    side_gain += (1.0f - side_gain) * split;
 
     // --- Volume: linear gain 0 .. 2 (noon = unity), ramped.
     float volume_target = 2.0f * p.volume;
@@ -147,7 +153,7 @@ class Master {
       filter_[0].set_f_q<stmlib::FREQUENCY_ACCURATE>(filter_cutoff_, 0.75f);
       filter_[1].set(filter_[0]);
     }
-    float peak = 0.0f;
+    float peak[2] = { 0.0f, 0.0f };
     for (size_t n = 0; n < size; ++n) {
       tape_amount += tape_step;
       volume += volume_step;
@@ -184,28 +190,50 @@ class Master {
       }
       io[n].l = l;
       io[n].r = r;
-      float a = fabsf(l) > fabsf(r) ? fabsf(l) : fabsf(r);
-      if (a > peak) peak = a;
+      float a = fabsf(l);
+      float b = fabsf(r);
+      if (a > peak[0]) peak[0] = a;
+      if (b > peak[1]) peak[1] = b;
     }
 
     // --- Look-ahead limiter. The block just computed is held back; the
     // previous block is output with a gain ramp that already respects the
     // peaks of both blocks.
-    float target = peak > kMasterLimiterThreshold ? kMasterLimiterThreshold / peak : 1.0f;
-    float release = gain_ + (1.0f - gain_) * 0.0066f;  // ~150 ms
-    float gain_end = release;
-    if (previous_target_ < gain_end) gain_end = previous_target_;
-    if (target < gain_end) gain_end = target;
-    float gain = gain_;
-    float gain_step = (gain_end - gain_) * inverse_size;
-    gain_ = gain_end;
-    previous_target_ = target;
-    gain_reduction_ = 1.0f - gain_end;
+    if (split <= 0.0f) {
+      // One stereo image: one gain.
+      peak[0] = peak[1] = peak[0] > peak[1] ? peak[0] : peak[1];
+      if (previous_target_[1] < previous_target_[0]) {
+        previous_target_[0] = previous_target_[1];
+      } else {
+        previous_target_[1] = previous_target_[0];
+      }
+    }
+    float gain_end[2];
+    for (int c = 0; c < 2; ++c) {
+      float target = peak[c] > kMasterLimiterThreshold
+          ? kMasterLimiterThreshold / peak[c] : 1.0f;
+      gain_end[c] = gain_[c] + (1.0f - gain_[c]) * 0.0066f;  // ~150 ms
+      if (previous_target_[c] < gain_end[c]) gain_end[c] = previous_target_[c];
+      if (target < gain_end[c]) gain_end[c] = target;
+      previous_target_[c] = target;
+    }
+    if (split <= 0.0f) {
+      // Back from split: the sides meet over this block, without a step.
+      gain_end[0] = gain_end[1] =
+          gain_end[0] < gain_end[1] ? gain_end[0] : gain_end[1];
+    }
+    float gain_l = gain_[0], gain_r = gain_[1];
+    float step_l = (gain_end[0] - gain_l) * inverse_size;
+    float step_r = (gain_end[1] - gain_r) * inverse_size;
+    gain_[0] = gain_end[0];
+    gain_[1] = gain_end[1];
+    gain_reduction_ = 1.0f - (gain_[0] < gain_[1] ? gain_[0] : gain_[1]);
     for (size_t n = 0; n < size; ++n) {
-      gain += gain_step;
+      gain_l += step_l;
+      gain_r += step_r;
       StereoFrame current = io[n];
-      float l = delayed_[n].l * gain;
-      float r = delayed_[n].r * gain;
+      float l = delayed_[n].l * gain_l;
+      float r = delayed_[n].r * gain_r;
       CONSTRAIN(l, -1.0f, 1.0f);
       CONSTRAIN(r, -1.0f, 1.0f);
       io[n].l = l;
@@ -225,8 +253,8 @@ class Master {
   float tape_amount_;
   float tape_lp_[2];
   float volume_;
-  float gain_;
-  float previous_target_;
+  float gain_[2];
+  float previous_target_[2];
   float gain_reduction_;
   StereoFrame delayed_[kBlockSize];
 

@@ -83,13 +83,14 @@ struct Record {
   uint8_t screen;
   uint8_t flags;              // bit 0: octave lock, 1: hold, 2: reverse
   uint8_t release_curve;      // kRecordReleaseCurve
-  uint8_t reserved;
+  uint8_t outputs;            // beta 18: 1 = split; 0 (older saves) = stereo
   uint8_t lane[kNumLanes][12];  // 10 parameters, [kRecordVolume], [kRecordSounds]
   uint8_t global[48];         // versions 1-2: 40 bytes, then 8 zero bytes
 };
 static_assert(sizeof(Record) == 104, "record size");
 static_assert(LANE_PARAM_LAST <= kRecordVolume, "lane record too small");
-static_assert(G_LAST == G_LANE_VOLUME_1 + kNumLanes, "volumes come last");
+static_assert(G_LAST == G_LANE_VOLUME_1 + kNumLanes + 1 && G_LAST == G_OUTPUTS + 1,
+              "volumes, then outputs, come last");
 static_assert(kNumSavedGlobals <= 48, "global record too small");
 
 void PackRecord(const State& s, Record* r);

@@ -105,7 +105,7 @@ STEPS keeps the whole scale over the first fifth of its travel, then drops notes
 | TEXTURE | Wow / flutter | Mode | Modulation | Lane 4 volume |
 | BLEND | Echo level | Chorus level | Reverb level | Global dry/wet |
 | LOAD + POSITION … TEXTURE | Lane 1–4 send | Lane 1–4 send | Lane 1–4 send | Master volume, width, DJ filter, tape |
-| LOAD + BLEND | Input send | Input send | Input send | Global dry/wet |
+| LOAD + BLEND | Input send | Input send | Input send | Outputs: left half stereo, right half split (beta 18) |
 
 **Buttons:**
 
@@ -190,6 +190,7 @@ Effects: a dotted delay (1.5 ticks) on the keys, a long plate on everything (ret
 - **Buttons (beta 9):** `Ui::Tick` bridges contact gaps: a button is let go after 37 ms of open debounced readings (`kReleaseTime`), so gaps under 30 ms are ignored. `clouds::Switches::pressed()` alone drops at the first open reading. `TestContactGaps` runs the panel through the same debouncer.
 - **Play / stop (beta 8):** the state lives in `Generator` (`Start`, `Stop`), so notes start on the exact block of a clock pulse. `Ui` detects MODE + LOAD, the SysTick hands it to `Generator::RequestPlayToggle()`, and the audio block passes `playing()` on to `Processor::set_playing()`, which has its own gain: a preset change or a save uses the mute and must not un-silence a stopped module. `Generator::Init` and `Processor::Init` leave both playing (render and test tools); `rain.cc` calls `WaitForClock()` and `StartStopped()`. `TestPlayStop` runs the whole path as `rain.cc` wires it.
 - `dsp/lane_engines.h` is generated from Overcast's `poly4/dsp/engines.h` by `tools/fork_engines.py`. It is the same DSP, with one voice per lane, the ensemble/rotary moved after the lane filter, and the Choir's formants on one channel. `dsp/lane_dx.h` is Overcast's DX7 engine for a lane. `dsp/mono_juno_filter.h` is Overcast's Juno filter on one channel.
+- **Split outputs (beta 18):** `G_OUTPUTS` (always 0 or 1, in the record's spare byte 7, 0 in older saves) puts the dry bus (lanes and input, 0.5 × (L + R)) on OUT L and the returns × global mix (0.8 × (L + R), which keeps the presets' stereo balance of effects to dry within 2 dB) on OUT R, in step 5 of `Processor::Process`. Switching crossfades over 20 ms. In the master the width stage is bypassed and the limiter has a gain per side; in stereo one gain serves both and the output is bit-identical to beta 17's. The knob is a switch without relative takeover (`OutputsValue`, ±0.04 around noon changes nothing). Lights with LOAD held: 1 and 2 orange = split.
 - `dsp/rain_processor.*`: lanes + input → four buses in one pass (dry, delay, chorus, reverb sends) → tape delay (fully wet, 1.0 s here) → chorus (fully wet; echoes join its bus) → plate (wet; echoes and chorus join) → dry + returns × global dry/wet, × 0.768 (keeps beta 2's level) → master. Functions are aligned to 16 bytes (`-falign-functions=16`): without it, where the linker put the DX7 and delay loops moved the estimate by up to 8%.
 - **CPU governor:** past 85% load, the quietest lane fades out (4 ms).
 - **CPU estimate** (`test/cpu_estimate.py`, the same emulator model as Overcast; beta 7: presets 71–79%, worst 88.6%):

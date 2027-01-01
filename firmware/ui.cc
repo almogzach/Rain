@@ -486,6 +486,12 @@ void Ui::Paint(uint32_t now, const uint32_t* note_at, float cpu_load,
         return;
       }
       SetColor(frame, state_->fx_page & 3, 0, normal);
+      if (state_->load_held && OutputsSplit(state_->global[G_OUTPUTS])) {
+        // Master page + LOAD, outputs split: lights 1 and 2 orange (OUT L
+        // and OUT R carry different things). Stereo: they glow green.
+        SetColor(frame, 0, 1, normal);
+        SetColor(frame, 1, 1, normal);
+      }
       PaintLoadHeld(frame, 0);   // master page + LOAD: the master's settings
       return;
     case SCREEN_GENERATOR:

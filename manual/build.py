@@ -8,8 +8,8 @@ import html, json, os, random, re, datetime
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'project')
 os.makedirs(OUT, exist_ok=True)
 
-VER = 'v0.1 beta 17'
-NPAGES = 13
+VER = 'v0.1 beta 18'
+NPAGES = 14
 GREEN, ORANGE, RED = '#2F9E61', '#D9822B', '#D64545'
 TINT = {GREEN: '#DDEFE4', ORANGE: '#F6E3CF', RED: '#F7DEDB'}
 GROUP = [GREEN, ORANGE, RED]
@@ -200,7 +200,7 @@ rain_svg = ('<svg aria-hidden="true" width="794" height="680" viewBox="0 0 794 6
             '<g stroke="#7E98AE" stroke-width="2.2" stroke-linecap="round">%s</g></svg>' % (''.join(clouds), ''.join(streaks)))
 
 toc = ['The panel', 'Lanes', 'DX7 voices', 'The generator', 'Scales', 'Presets', 'Delay and chorus',
-       'Reverb and sends', 'Master and outputs',
+       'Reverb and sends', 'Master and outputs', 'Split outputs',
        'Every control: lanes, generator', 'Every control: effects', 'Buttons, jacks and lights',
        'Flashing and first steps']
 toc_html = ''.join('<div><span style="font-weight: 700; display: inline-block; width: 22px">%d</span>%s</div>' % (i + 1, t)
@@ -249,7 +249,7 @@ panel = (
         jack('Freeze', 'Holds delay + reverb'), jack('Trig', 'Clock in'), jack('Pos', 'Adds to the knob'),
         jack('Size', 'Lock CV'), jack('V/Oct', 'Moves the key'), jack('Blend', 'Range CV, all lanes'),
         jack('In L', 'Audio in'), jack('In R', 'Audio in'), jack('Dens', 'Adds to the knob'),
-        jack('Text', 'Density CV, all lanes'), jack('Out L', 'Mix, left side', True), jack('Out R', 'Mix, right side', True)]))
+        jack('Text', 'Density CV, all lanes'), jack('Out L', 'Mix left, or dry', True), jack('Out R', 'Mix right, or effects', True)]))
 
 cards = ('<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px">%s%s%s</div>' % (
     screen_card(ORANGE, [ORANGE, None, None, None], 'Orange: lanes',
@@ -257,7 +257,7 @@ cards = ('<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 
     screen_card(RED, [(RED, 'dim'), RED, (RED, 'dim'), (RED, 'dim')], 'Red: generator',
                 'Tap <b>MODE</b> from a lane. Scale, lock, loop length, tempo: for all four lanes. Pages 4–5.'),
     screen_card(GREEN, [GREEN, None, None, None], 'Green: effects',
-                'Tap <b>MODE</b> again, and again for the next page. 1 Delay · 2 Chorus · 3 Reverb · 4 Master. Pages 7–9.')))
+                'Tap <b>MODE</b> again, and again for the next page. 1 Delay · 2 Chorus · 3 Reverb · 4 Master. Pages 7–10.')))
 
 how = ('<div style="display: flex; flex-direction: column; gap: 8px"><div class="h2">How it plays</div>'
        '<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 20px; font-size: 13px; line-height: 19px">'
@@ -604,7 +604,7 @@ master_box = fx_box([
     knob(52, '#ffffff', 'Pitch', 'Key', 'always', muted=True)], [
     knob(34, KRED, 'Density', 'Lane 3 volume', 'noon as it is', 'DJ filter', G),
     knob(34, KTEAL, 'Texture', 'Lane 4 volume', 'noon as it is', 'Tape', G),
-    knob(34, '#ffffff', 'Blend', 'Global dry / wet', 'with or without LOAD'),
+    knob(34, '#ffffff', 'Blend', 'Global dry / wet', 'fully left: no effects', 'Outputs', G),
     '<div class="cell"><div style="display: flex; gap: 5px; margin-top: 8px">%s</div><div class="s">the four lane volumes, live on the lights</div></div>' % leds([G, O, G, (R, 'dim')], 12)])
 def vcard(spec, title, body):
     return ('<div style="background: #ffffff; border: 1px solid #b9d9c5; border-radius: 8px; padding: 7px 10px; font-size: 12px; line-height: 16px; display: flex; flex-direction: column; gap: 4px">'
@@ -616,13 +616,14 @@ vol_scale = ('<div style="display: flex; flex-direction: column; gap: 5px"><div 
                  vcard(led(G, 13), 'Noon', 'as the lane is'), vcard(led(O, 13), 'Right of noon', 'louder, up to +6 dB')]))
 load_jobs = ('<div style="display: flex; flex-direction: column; gap: 5px"><div style="display: flex; align-items: center; gap: 8px"><div class="ld" style="border-color: %s"><b>LOAD</b>held</div>'
              '<div style="display: flex; gap: 5px">%s</div><span class="s">light 4 on, the others glow: the knobs are the master</span></div>'
-             '<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px">%s</div></div>' % (
+             '<div style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px">%s</div></div>' % (
                  G, leds([(G, 'dim'), (G, 'dim'), (G, 'dim'), G], 12), ''.join(
                  '<div style="background: #ffffff; border: 1px solid #b9d9c5; border-radius: 8px; padding: 6px 10px; font-size: 12px; line-height: 16px"><div class="n">%s</div><b style="font-size: 13px">%s</b><br>%s</div>' % t
                  for t in [('Position', 'Volume', 'Noon normal, +6 dB fully right.'),
                            ('Size', 'Width', 'Left mono, noon as it is, right wider.'),
                            ('Density', 'DJ filter', 'Left low-pass, noon off, right high-pass.'),
-                           ('Texture', 'Tape', 'Left half warm, right half saturates.')])))
+                           ('Texture', 'Tape', 'Left half warm, right half saturates.'),
+                           ('Blend', 'Outputs', 'Left half stereo, right half split (page 10).')])))
 wet_note = ('<div class="s"><b>BLEND, global dry / wet:</b> fully left = no effects, a one-knob bypass; fully right = all of them. A limiter at the very end catches peaks.</div>')
 
 def out_bar(l, r_, text):
@@ -645,9 +646,61 @@ out_boxes = boxes('<b>SCATTER</b> (red screen, LOAD + TEXTURE) puts each note at
 p9m = frame('Rain %s · green screens' % VER, 9,
             fx_title(4, 'Master') + master_box + vol_scale + load_jobs + wet_note
             + '<div style="border-top: 1px solid #cfcbc2"></div>'
-            + '<div><div class="h2">What each output carries</div><div style="font-size: 13px; line-height: 19px">OUT L and OUT R are the two sides of one stereo mix. The lanes do not have outputs of their own.</div></div>'
+            + '<div><div class="h2">What each output carries</div><div style="font-size: 13px; line-height: 19px">Normally OUT L and OUT R are the two sides of one stereo mix, as below. They can also be split into dry and effects: page 10.</div></div>'
             + outs + out_boxes, gap=10)
 pages['Master.dc.html'] = ('9 · Master and outputs', page('Rain manual: master and outputs', p9m))
+
+# ---------------------------------------------------------------- 10 split outputs
+def fstep(n, text, spec=None, bad=False):
+    dot = '#D64545' if bad else '#1c1b19'
+    right = '<div style="display: flex; gap: 4px; flex: none">%s</div>' % leds(spec, 12) if spec else ''
+    return ('<div style="display: flex; align-items: center; gap: 12px; padding: 7px 0; border-bottom: 1px solid #e2dfd8; font-size: 13px; line-height: 18px">'
+            '<div style="flex: none; width: 22px; height: 22px; border-radius: 50%%; background: %s; color: #ffffff; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center">%s</div>'
+            '<div style="flex: 1">%s</div>%s</div>' % (dot, n, text, right))
+def half_knob(right):
+    # BLEND with the half that selects this mode shaded.
+    side = 'right: 0; border-radius: 0 23px 23px 0' if right else 'left: 0; border-radius: 23px 0 0 23px'
+    return ('<div style="position: relative; flex: none; width: 46px; height: 46px; border-radius: 50%%; border: 4px solid #2b2a28; background: #ffffff; box-sizing: border-box; overflow: hidden">'
+            '<div style="position: absolute; top: 0; %s; width: 50%%; height: 100%%; background: %s"></div></div>' % (side, O if right else G))
+def mode_card(right, spec, title, l, r_, text):
+    def out(name, what, col):
+        return ('<div style="display: flex; align-items: center; gap: 8px"><div style="flex: none; width: 18px; height: 18px; border-radius: 50%%; background: #ffffff; border: 4px solid #1c1b19; box-sizing: border-box"></div>'
+                '<div class="n" style="width: 42px">%s</div><div style="flex: 1; background: %s; border-radius: 8px; padding: 5px 10px; font-size: 13px; line-height: 17px; font-weight: 700">%s</div></div>' % (name, col, what))
+    return ('<div style="background: #ffffff; border: 2px solid %s; border-radius: 14px; padding: 12px 16px; display: flex; flex-direction: column; gap: 9px">'
+            '<div style="display: flex; align-items: center; gap: 12px">%s<div style="display: flex; flex-direction: column; gap: 5px"><div class="h2">%s</div><div style="display: flex; gap: 5px">%s</div></div></div>'
+            '%s%s<div style="font-size: 13px; line-height: 18px">%s</div></div>' % (O if right else G, half_knob(right), title, leds(spec, 12),
+            out('Out L', l, TINT[G] if not right else '#F1EFE9'), out('Out R', r_, TINT[G] if not right else TINT[O]), text))
+GLOW = (G, 'dim')
+modes = two(
+    mode_card(False, [GLOW, GLOW, GLOW, G], 'Stereo', 'Left side of the whole mix', 'Right side of the whole mix',
+              'BLEND in the left half. Every factory preset, and every sound saved before beta 18, is stereo.'),
+    mode_card(True, [O, O, GLOW, G], 'Split', 'Dry: the four lanes, mono', 'Effects: echoes, chorus, reverb, mono',
+              'BLEND in the right half. The lights are what you see while LOAD is held: 1 and 2 are the two outputs.'), 12)
+split_steps = ('<div style="display: flex; flex-direction: column"><div style="border-bottom: 1px solid #1c1b19; padding-bottom: 4px" class="h2">The first time</div>%s</div>' % ''.join([
+    fstep(1, 'Patch <b>OUT L</b> and <b>OUT R</b> into two mixer channels. Same level, both panned to the middle.'),
+    fstep(2, 'Press <b>MODE + LOAD</b> together to play. Preset 1 is a good start.'),
+    fstep(3, 'Tap <b>MODE</b> until the lights show the four lane volumes: five taps from a lane.', [G, G, G, G]),
+    fstep(4, 'Hold <b>LOAD</b>. Light 4 is bright, the others glow green: the outputs are in stereo.', [GLOW, GLOW, GLOW, G]),
+    fstep(5, 'Still holding LOAD, turn <b>BLEND</b> to its right half. If it is there already, a small turn is enough. Lights 1 and 2 turn orange: split. Let go of LOAD.', [O, O, GLOW, G]),
+    fstep(6, 'Mute OUT R at the mixer: you hear only the notes. Mute OUT L instead: only their echoes, chorus and reverb.'),
+    fstep(7, 'Turn <b>BLEND</b> alone: it sets how loud the effects are at OUT R. OUT L does not change.'),
+    fstep(8, 'To keep it, press <b>FREEZE + LOAD</b> briefly: the split is saved with this preset. Other presets keep their own setting.', [O, O, O, O]),
+    fstep('‹', 'Back to stereo: on the same page, hold LOAD and turn BLEND to its left half.', [GLOW, GLOW, GLOW, G]),
+])).replace('padding: 7px 0', 'padding: 5px 0')
+split_table = table('150px 1fr 1fr', ['While split', 'OUT L · dry', 'OUT R · effects'], [
+    ['BLEND', 'Stays as it is', 'The level of all the effects'],
+    ['Lane volumes', 'Each lane\'s level', 'Its effects follow'],
+    ['Volume, DJ filter, tape', 'Work here', 'And here, the same'],
+    ['Width', 'Off', 'Off'],
+    ['Audio input', 'IN L + IN R, dry', 'Its sends'],
+])
+split_ideas = boxes(
+    '<b>Things to try.</b> EQ the lows out of OUT R for a cleaner bass. Run OUT R through another delay. Fade OUT R up for a break, and back down.',
+    '<b>OUT R silent?</b> Turn BLEND up. Then check the effect\'s own BLEND (green pages 1–3) and its sends (page 8). <b>Only one cable?</b> Stay in stereo: page 9.', small=True)
+p10o = frame('Rain %s · green screens' % VER, 10,
+             heading('Split outputs', 'Rain can send its notes out of one jack and their effects out of the other, so you can mix, filter or process each one on its own.')
+             + modes + split_steps + split_table + split_ideas, gap=10)
+pages['Outputs.dc.html'] = ('10 · Split outputs', page('Rain manual: split outputs', p10o))
 
 # ---------------------------------------------------------------- 7-8 every control
 def ctl_table(color, title, leds_html, rows, pad=7):
@@ -692,13 +745,13 @@ gen_rows = [
     ('Blend', 'Jitter', 'Notes land a little late at random, for a looser feel. Left: on time.', False),
     ('Blend', 'Filter env.', 'Each note opens its lane\'s filter, closing as it fades. Left: off.', True),
 ]
-p7c = frame('Rain %s · every control' % VER, 10,
+p7c = frame('Rain %s · every control' % VER, 11,
             heading('Every control, in one line', 'What each knob does. Gate decides when a note lets go; Release (on a lane) how it fades after that.')
             + always
             + ctl_table(O, 'Orange screens: the lanes (each lane its own)', leds([O, None, None, None], 11), lanes_rows)
             + ctl_table(R, 'Red screen: the generator (all lanes)', leds([(R, 'dim'), R, (R, 'dim'), (R, 'dim')], 11), gen_rows),
             gap=12)
-pages['Controls1.dc.html'] = ('10 · Every control: lanes, generator', page('Rain manual: every control, lanes and generator', p7c))
+pages['Controls1.dc.html'] = ('11 · Every control: lanes, generator', page('Rain manual: every control, lanes and generator', p7c))
 
 def page_leds(n):
     spec = [None] * 4
@@ -732,19 +785,20 @@ master_rows = [
     ('Size', 'Width', 'Stereo width. Left: mono; noon: as is; right: wider.', True),
     ('Density', 'DJ filter', 'Left: low-pass; right: high-pass; noon: off.', True),
     ('Texture', 'Tape', 'Left half: warmth. From noon, loud peaks saturate more and more.', True),
+    ('Blend', 'Outputs', 'Left half: stereo. Right half: dry on OUT L, effects on OUT R (page 10).', True),
 ]
 sends_note = ('<div class="box" style="font-size: 13px; line-height: 19px"><b>LOAD on pages 1–3 = sends.</b> Hold LOAD and turn POSITION, SIZE, DENSITY or TEXTURE: '
               'how much of lane 1, 2, 3 or 4 goes into that effect. LOAD + BLEND: the same for the audio input. <b>On the master page</b> LOAD gives the master controls: grey rows below. '
               '<b>FREEZE held 1 s, let go</b>: reverse delay. <b>FREEZE jack</b>: holds the delay and reverb.</div>')
-p8c = frame('Rain %s · every control' % VER, 11,
+p8c = frame('Rain %s · every control' % VER, 12,
             heading('Every control: effects', 'Tap MODE until the lights turn green; tap again for the next of the four pages.')
             + sends_note
-            + ctl_table(G, 'Page 1 · Delay', page_leds(0), delay_rows, pad=5)
-            + ctl_table(G, 'Page 2 · Chorus', page_leds(1), chorus_rows, pad=5)
-            + ctl_table(G, 'Page 3 · Reverb', page_leds(2), reverb_rows, pad=5)
-            + ctl_table(G, 'Page 4 · Master', leds([G, G, G, G], 11), master_rows, pad=5),
+            + ctl_table(G, 'Page 1 · Delay', page_leds(0), delay_rows, pad=4)
+            + ctl_table(G, 'Page 2 · Chorus', page_leds(1), chorus_rows, pad=4)
+            + ctl_table(G, 'Page 3 · Reverb', page_leds(2), reverb_rows, pad=4)
+            + ctl_table(G, 'Page 4 · Master', leds([G, G, G, G], 11), master_rows, pad=4),
             gap=12)
-pages['Controls2.dc.html'] = ('11 · Every control: effects', page('Rain manual: every control, effects', p8c))
+pages['Controls2.dc.html'] = ('12 · Every control: effects', page('Rain manual: every control, effects', p8c))
 
 # ---------------------------------------------------------------- 7 reference
 btn = table('118px minmax(0, 1fr) minmax(0, 1fr)', ['Button', 'Tap', 'Hold'], [
@@ -753,7 +807,7 @@ btn = table('118px minmax(0, 1fr) minmax(0, 1fr)', ['Button', 'Tap', 'Hold'], [
     ['FREEZE', 'Hold the loops on / off', '+ turn POSITION: presets (page 6) · 1 s, let go: reverse delay'],
     ['MODE + LOAD', 'Play / stop (fades out over 2 s)', 'Stopped by hand, a clock does not start it'],
     ['FREEZE + LOAD', 'Save into the preset on the lights', '3 s: back to the factory preset'],
-    ['At power-on', 'Hold LOAD: V/OCT calibration (page 13)', 'Hold MODE: level meter'],
+    ['At power-on', 'Hold LOAD: V/OCT calibration (page 14)', 'Hold MODE: level meter'],
 ])
 jacks = table('86px minmax(0, 1fr) 86px minmax(0, 1fr)', ['Jack', 'Does', 'Jack', 'Does'], [
     ['TRIG', 'Clock in: each pulse is a tick', 'V/OCT', 'Moves the key (adds to PITCH)'],
@@ -768,7 +822,7 @@ light_cards = ('<div style="display: grid; grid-template-columns: repeat(3, minm
     lcard(leds([GREEN, O, None, GREEN]), '<b>Lane screen.</b> Orange = your lane; green flashes = notes playing.'),
     lcard(leds([(R, 'dim'), R, (R, 'dim'), R]), '<b>Generator.</b> Dim red, flashing red with each lane\'s notes.'),
     lcard(leds([None, G, None, None]), '<b>Effects 1–3.</b> One steady green light = the page (here 2, chorus).'),
-    lcard(leds([G, O, G, (R, 'dim')]), '<b>Master page.</b> Lane volumes: green up to noon, orange above, dim red = silent.'),
+    lcard(leds([G, O, G, (R, 'dim')]), '<b>Master page.</b> Lane volumes: green up to noon, orange above, dim red = silent. With LOAD: 1–2 orange = outputs split.'),
     lcard(leds([G, G, (R, 'dim'), (R, 'dim')]), '<b>Sends,</b> with LOAD held on effect pages 1–3: green = sent, dim red = out.'),
     lcard(leds([None, None, O, None]), '<b>A step</b> while a stepped knob turns, or <b>a preset</b> while FREEZE is held: light 3 orange = 7.'),
     lcard(leds([O, O, O, O]), '<b>Saved.</b> Four orange blinks after FREEZE + LOAD.'),
@@ -781,26 +835,20 @@ boot = ('<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1
     lcard(leds([O, O, O, O]), '<b>Orange flashes.</b> No V/OCT calibration found: running on defaults.', O),
     lcard(leds([R, R, R, R]), '<b>Red blinking, 3 s.</b> The firmware failed its check: flash the WAV again.', R),
 ]))
-p7 = frame('Rain %s · reference' % VER, 12,
+p7 = frame('Rain %s · reference' % VER, 13,
            heading('Buttons, jacks and lights') + btn
            + '<div class="s">Turning a knob while holding LOAD or MODE cancels that button\'s tap. While LOAD is down, all four lights glow, except where they show the sends.</div>'
            + '<div class="h2">Jacks</div>' + jacks
            + '<div class="h2">What the lights mean</div>' + light_cards
-           + '<div class="h2">At power-on</div>' + boot, gap=8)
-pages['Reference.dc.html'] = ('12 · Buttons, jacks and lights', page('Rain manual: buttons, jacks and lights', p7))
+           + '<div class="h2">At power-on</div>' + boot, gap=6)
+pages['Reference.dc.html'] = ('13 · Buttons, jacks and lights', page('Rain manual: buttons, jacks and lights', p7))
 
 # ---------------------------------------------------------------- 8 flashing
-def fstep(n, text, spec=None, bad=False):
-    dot = '#D64545' if bad else '#1c1b19'
-    right = '<div style="display: flex; gap: 4px; flex: none">%s</div>' % leds(spec, 12) if spec else ''
-    return ('<div style="display: flex; align-items: center; gap: 12px; padding: 7px 0; border-bottom: 1px solid #e2dfd8; font-size: 13px; line-height: 18px">'
-            '<div style="flex: none; width: 22px; height: 22px; border-radius: 50%%; background: %s; color: #ffffff; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center">%s</div>'
-            '<div style="flex: 1">%s</div>%s</div>' % (dot, n, text, right))
 flash = ('<div style="display: flex; flex-direction: column"><div style="border-bottom: 1px solid #1c1b19; padding-bottom: 4px" class="h2">Flashing the WAV</div>%s</div>' % ''.join([
     fstep(1, 'Cable from a phone or computer to <b>IN L</b>; no Bluetooth, no EQ, notifications off. Play the WAV file itself, not a copy from a chat app.'),
     fstep(2, '<b>Set the level:</b> hold <b>MODE</b> at power-on and play the WAV. Turn the volume for <b>green, green, orange</b>, no red. Power off.', [G, G, O, None]),
     fstep(3, 'Hold <b>FREEZE</b> at power-on. The FREEZE light blinks: waiting (no level shown until data arrives).'),
-    fstep(4, 'Play <b>Rain v0.1-beta17 firmware.wav</b> (2½ min) from the start, same volume.', [G, G, O, None]),
+    fstep(4, 'Play <b>Rain v0.1-beta18 firmware.wav</b> (2½ min) from the start, same volume.', [G, G, O, None]),
     fstep(5, 'The module restarts by itself: a <b>red fill, then green flashes</b> = Rain is in.', [G, G, G, G]),
     fstep('!', 'Four <b>red</b> blinks = a packet was lost (level, noise or a glitch). Press FREEZE, check the level, play again from the start.', [R, R, R, R], bad=True),
 ]))
@@ -813,7 +861,7 @@ first = card('First five minutes', ''.join('<div><b>%d.</b> %s</div>' % (i + 1, 
     'Patch a clock into <b>TRIG</b>. Rain starts, stops and keeps time with it.',
     'Tap <b>MODE</b> (red screen). Turn POSITION for a scale, SIZE to noon to lock a phrase. Tap FREEZE to hold it.',
     'Tap <b>LOAD</b> for the lanes. Hold LOAD and turn BLEND to change a lane\'s sound.',
-    'Tap <b>MODE</b> to the fourth green page: the knobs are the lane volumes.',
+    'Tap <b>MODE</b> to the fourth green page: the knobs are the lane volumes. LOAD + BLEND there splits the outputs: page 10.',
     'Hold <b>FREEZE</b> and turn POSITION for the other presets; let go to play one. <b>FREEZE + LOAD</b> saves.'])))
 cal = card('V/OCT calibration', ''.join('<div><b>%d.</b> %s</div>' % (i + 1, t) for i, t in enumerate([
     'Unpatch all but V/OCT.', 'Hold <b>LOAD</b> at power-on: lights 1–2 blink orange.',
@@ -826,13 +874,13 @@ rings = card('Playing with other modules', ''.join('<div>%s</div>' % t for t in 
 cpu = ('<div style="display: flex; gap: 14px; align-items: center; background: #ffffff; border: 1px solid #d8d4cb; border-radius: 12px; padding: 10px 16px; font-size: 13px; line-height: 19px">'
        '<div style="display: flex; gap: 4px; flex: none">%s</div><div><b>Level meter.</b> Hold MODE at power-on: the lights show the level at IN as the update measures it. '
        'LOAD: CPU meter (past 85%% the quietest lane fades). MODE: play.</div></div>' % leds([G, G, O, None], 12))
-p8 = frame('Rain %s · getting started' % VER, 13,
-           heading('Flashing and first steps') + flash + after + two(first, '<div style="display: flex; flex-direction: column; gap: 12px">%s%s</div>' % (cal, back)) + rings + cpu, gap=12)
-pages['Flashing.dc.html'] = ('13 · Flashing and first steps', page('Rain manual: flashing and first steps', p8))
+p8 = frame('Rain %s · getting started' % VER, 14,
+           heading('Flashing and first steps') + flash + after + two(first, '<div style="display: flex; flex-direction: column; gap: 12px">%s%s</div>' % (cal, back)) + rings + cpu, gap=9)
+pages['Flashing.dc.html'] = ('14 · Flashing and first steps', page('Rain manual: flashing and first steps', p8))
 
 # ---------------------------------------------------------------- canvas.json
 order = ['Cover.dc.html', 'Main.dc.html', 'Lanes.dc.html', 'Voices.dc.html', 'Generator.dc.html', 'Scales.dc.html',
-         'Presets.dc.html', 'Effects1.dc.html', 'Effects2.dc.html', 'Master.dc.html', 'Controls1.dc.html', 'Controls2.dc.html',
+         'Presets.dc.html', 'Effects1.dc.html', 'Effects2.dc.html', 'Master.dc.html', 'Outputs.dc.html', 'Controls1.dc.html', 'Controls2.dc.html',
          'Reference.dc.html', 'Flashing.dc.html']
 # The cover to the left, then four pages to a row.
 pos = {n: (-874, 0) if i == 0 else (874 * ((i - 1) % 4), 1243 * ((i - 1) // 4)) for i, n in enumerate(order)}

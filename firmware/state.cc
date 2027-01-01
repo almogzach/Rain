@@ -79,6 +79,7 @@ void PackRecord(const State& s, Record* r) {
   r->fx_page = static_cast<uint8_t>(s.fx_page & 3);
   r->screen = static_cast<uint8_t>(s.screen);
   r->release_curve = kRecordReleaseCurve;
+  r->outputs = OutputsSplit(s.global[G_OUTPUTS]) ? 1 : 0;
   r->flags = (s.octave_lock ? 1 : 0) | (s.hold ? 2 : 0) | (s.reverse ? 4 : 0);
   for (int l = 0; l < kNumLanes; ++l) {
     for (int p = 0; p < LANE_PARAM_LAST; ++p) {
@@ -103,6 +104,7 @@ bool UnpackRecord(const Record& r, State* s) {
   s->octave_lock = (r.flags & 1) != 0;
   s->hold = (r.flags & 2) != 0;
   s->reverse = (r.flags & 4) != 0;
+  s->global[G_OUTPUTS] = r.outputs == 1 ? 1.0f : 0.0f;
   s->load_held = false;
   s->freeze = false;
   s->freeze_held = false;

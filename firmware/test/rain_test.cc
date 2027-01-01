@@ -1,6 +1,7 @@
 // Rain — host tests: scales, generator, lanes, saved record, controls,
 // CPU governor, presets.
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <cstdio>
@@ -1284,7 +1285,7 @@ static void TestSendMatrix() {
               page + 1, k + 1, expected, target, changed, count);
       } else {
         static const int kMaster[kNumKnobs] = {
-          G_VOLUME, G_WIDTH, G_MASTER_FILTER, G_TAPE, G_GLOBAL_MIX };
+          G_VOLUME, G_WIDTH, G_MASTER_FILTER, G_TAPE, G_OUTPUTS };
         int expected = kMaster[k];
         CHECK(count == 1 && changed == expected && lanes_same &&
               fabsf(s.global[expected] - target) < 0.05f,
@@ -2587,6 +2588,239 @@ static void TestClockedEchoTime() {
         "clock stopped: %.0f ms, was %.0f", after.last, before.last);
 }
 
+// Beta 18: the outputs, stereo or dry on OUT L and effects on OUT R.
+struct OutputsRender {
+  std::vector<short> l, r;
+};
+
+// Preset n with the whole path. outputs follows from..to at block 1000.
+static OutputsRender RenderOutputs(int n, float from, float to, float mix,
+                                   float width, float volume, bool input,
+                                   int back = 1 << 30) {
+  static Processor processor;
+  stmlib::Random::Seed(0x5eed1234u);
+  processor.Init(delay_buffer, kDelayBytes, reverb_buffer, predelay_buffer,
+                 chorus_buffer, lane_buffers);
+  State s;
+  DefaultState(&s);
+  FactoryPreset(n, &s);
+  s.global[G_GLOBAL_MIX] = mix;
+  s.global[G_WIDTH] = width;
+  s.global[G_VOLUME] = volume;
+  s.global[G_TAPE] = 0.0f;   // its hiss differs per side
+  s.global[G_OUTPUTS] = from;
+  CalibrationData cal;
+  cal.pitch_offset = 66.67f;
+  cal.pitch_scale = -84.26f;
+  for (int i = 0; i < clouds::ADC_CHANNEL_LAST; ++i) cal.offset[i] = 0.505f;
+  Controls c;
+  c.Init(&cal, &s);
+  Generator generator;
+  generator.Init(PresetSeed(n));
+  ShortFrame in[kBlockSize], out[kBlockSize];
+  OutputsRender o;
+  int t = 0;
+  for (int b = 0; b < 4000; ++b) {
+    if (b == 1000) s.global[G_OUTPUTS] = to;
+    if (b == back) s.global[G_OUTPUTS] = from;
+    c.set_root(static_cast<float>(kRootAtNoon));
+    c.BuildParams();
+    NoteEvent events[kNumLanes];
+    generator.Process(c.generator_params(), events);
+    for (int l = 0; l < kNumLanes; ++l) {
+      if (events[l].on && !input) processor.NoteOn(l, events[l]);
+    }
+    c.SetDelayTime(generator.tick_ms(), processor.max_delay());
+    for (size_t i = 0; i < kBlockSize; ++i, ++t) {
+      in[i].l = input ? static_cast<short>(6000.0f * sinf(6.2831853f * (t % 320) / 320.0f * 5.0f)) : 0;
+      in[i].r = 0;
+    }
+    processor.Process(c.processor_params(), in, out, kBlockSize, 0.45f);
+    for (size_t i = 0; i < kBlockSize; ++i) {
+      o.l.push_back(out[i].l);
+      o.r.push_back(out[i].r);
+    }
+  }
+  return o;
+}
+
+static double Power(const std::vector<short>& x, size_t from = 32000) {
+  double e = 0.0;
+  for (size_t i = from; i < x.size(); ++i) e += static_cast<double>(x[i]) * x[i];
+  return e / (x.size() - from);
+}
+
+static int MaxStep(const std::vector<short>& x, size_t from, size_t to) {
+  int m = 0;
+  for (size_t i = from; i < to; ++i) m = std::max(m, abs(x[i] - x[i - 1]));
+  return m;
+}
+
+static void TestOutputs() {
+  for (int n = 0; n < kNumPresets; ++n) {
+    OutputsRender stereo = RenderOutputs(n, 0.0f, 0.0f, 1.0f, 0.5f, 0.5f, false);
+    OutputsRender split = RenderOutputs(n, 1.0f, 1.0f, 1.0f, 0.5f, 0.5f, false);
+    OutputsRender no_fx = RenderOutputs(n, 1.0f, 1.0f, 0.0f, 0.5f, 0.5f, false);
+    OutputsRender dry = RenderOutputs(n, 0.0f, 0.0f, 0.0f, 0.5f, 0.5f, false);
+    CHECK(Power(split.l) > 100.0 && Power(split.r) > 20.0,
+          "preset %d: both outs play (%.0f, %.0f)", n + 1, Power(split.l), Power(split.r));
+    int leak = 0;   // the last bit may round differently
+    for (size_t i = 1000; i < split.l.size(); ++i) {
+      leak = std::max(leak, abs(split.l[i] - no_fx.l[i]));
+    }
+    CHECK(leak <= 1, "preset %d: no effects in OUT L (%d)", n + 1, leak);
+    CHECK(Power(no_fx.r) == 0.0, "preset %d: BLEND at 0 silences OUT R", n + 1);
+    // OUT L is the dry lanes, both sides summed; OUT R holds no dry sound
+    // (its only content goes with BLEND, above).
+    int off = 0;
+    for (size_t i = 32000; i < dry.l.size(); ++i) {
+      off = std::max(off, abs(2 * split.l[i] - dry.l[i] - dry.r[i]));
+    }
+    CHECK(off <= 4, "preset %d: OUT L is the dry mix in mono (off by %d)", n + 1, off);
+    // Dry and effects keep their stereo balance, within 2 dB.
+    std::vector<short> wet;
+    for (size_t i = 0; i < dry.l.size(); ++i) {
+      wet.push_back(stereo.l[i] - dry.l[i]);
+      wet.push_back(stereo.r[i] - dry.r[i]);
+    }
+    double db = 10.0 * log10(Power(split.r) / Power(wet, 64000)) -
+        10.0 * log10(2.0 * Power(split.l) / (Power(dry.l) + Power(dry.r)));
+    CHECK(fabs(db) < 2.0, "preset %d: effects against dry as in stereo (%.1f dB)", n + 1, db);
+    // WIDTH changes neither out.
+    OutputsRender narrow = RenderOutputs(n, 1.0f, 1.0f, 1.0f, 0.0f, 0.5f, false);
+    CHECK(narrow.l == split.l && narrow.r == split.r, "preset %d: WIDTH is off in split", n + 1);
+  }
+  // The audio input: dry in OUT L only, whichever jack it came in.
+  OutputsRender input = RenderOutputs(0, 1.0f, 1.0f, 0.0f, 0.5f, 0.5f, true);
+  CHECK(Power(input.l) > 1e4 && Power(input.r) == 0.0, "the input is in OUT L only");
+  // Switching while it plays, there and back: no click, and the stereo that
+  // comes back is exactly the stereo that left.
+  OutputsRender still = RenderOutputs(3, 0.0f, 0.0f, 1.0f, 0.5f, 0.5f, false);
+  OutputsRender moved = RenderOutputs(3, 0.0f, 1.0f, 1.0f, 0.5f, 0.5f, false, 2000);
+  int usual = std::max(MaxStep(still.l, 1, still.l.size()), MaxStep(still.r, 1, still.r.size()));
+  int there = std::max(MaxStep(moved.l, 31900, 33000), MaxStep(moved.r, 31900, 33000));
+  int back = std::max(MaxStep(moved.l, 63900, 65000), MaxStep(moved.r, 63900, 65000));
+  CHECK(there <= usual && back <= usual, "no click when switching (%d, %d; usual %d)",
+        there, back, usual);
+  bool same = true;
+  for (size_t i = 66000; i < still.l.size(); ++i) {
+    same = same && still.l[i] == moved.l[i] && still.r[i] == moved.r[i];
+  }
+  CHECK(same, "back to stereo: as if it had never been split");
+
+  // The limiter: loud effects do not dip the dry out, and both stay under
+  // the ceiling.
+  Master master;
+  MasterParams mp = { 0.5f, 0.5f, 0.5f, 0.0f };
+  for (int mode = 0; mode < 2; ++mode) {
+    master.Init();
+    float l_peak = 0.0f, r_peak = 0.0f;
+    for (int b = 0; b < 200; ++b) {
+      StereoFrame io[kBlockSize];
+      for (size_t i = 0; i < kBlockSize; ++i) {
+        float x = sinf(6.2831853f * i / 32.0f);
+        io[i].l = 0.3f * x;
+        io[i].r = 2.0f * x;
+      }
+      master.Process(mp, io, kBlockSize, mode ? 1.0f : 0.0f);
+      for (size_t i = 0; b > 50 && i < kBlockSize; ++i) {
+        l_peak = std::max(l_peak, fabsf(io[i].l));
+        r_peak = std::max(r_peak, fabsf(io[i].r));
+      }
+    }
+    CHECK(r_peak < 0.9f && (mode ? fabsf(l_peak - 0.3f) < 0.001f : l_peak < 0.15f),
+          "limiter, %s: %.3f %.3f", mode ? "split" : "stereo", l_peak, r_peak);
+  }
+
+  // Saves: beta 17 left the byte 0, stereo; the rest of the layout is the
+  // same. Every factory preset is stereo.
+  State s, t;
+  DefaultState(&s);
+  s.global[G_OUTPUTS] = 1.0f;
+  Record r;
+  PackRecord(s, &r);
+  CHECK(UnpackRecord(r, &t) && t.global[G_OUTPUTS] == 1.0f, "split survives a save");
+  reinterpret_cast<uint8_t*>(&r)[7] = 0;
+  CHECK(UnpackRecord(r, &t) && t.global[G_OUTPUTS] == 0.0f &&
+        t.global[G_GLOBAL_MIX] == s.global[G_GLOBAL_MIX] && r.version == 3 &&
+        sizeof(Record) == 104, "a beta 17 save: stereo");
+  for (int n = 0; n < kNumPresets; ++n) {
+    FactoryPreset(n, &s);
+    CHECK(s.global[G_OUTPUTS] == 0.0f, "factory preset %d: stereo", n + 1);
+  }
+
+  // The panel: MODE to the master page, LOAD + BLEND, a save, another
+  // preset, and back.
+  State p;
+  Controls c;
+  Ui ui;
+  RawInputs raw;
+  CalibrationData cal;
+  BrowseRig(&p, &c, &ui, &raw, &cal);
+  uint32_t now = 0;
+  const bool up[SWITCH_LAST] = { false, false, false };
+  const bool mode[SWITCH_LAST] = { true, false, false };
+  const bool load[SWITCH_LAST] = { false, true, false };
+  const bool both[SWITCH_LAST] = { false, true, true };
+  const uint32_t notes[kNumLanes] = { 0, 0, 0, 0 };
+  LedFrame f;
+  auto tick = [&](const bool* sw, int ms) {
+    for (int i = 0; i < ms; ++i) {
+      ui.Tick(now++, sw);
+      c.Process(raw);
+    }
+  };
+  auto turn = [&](const bool* sw, float from, float to) {
+    for (int b = 0; b < 200; ++b) {
+      SetKnob(&raw, KNOB_BLEND, from + (to - from) * b / 199.0f);
+      tick(sw, 1);
+    }
+    tick(sw, 150);
+  };
+  tick(up, 1500);
+  for (int i = 0; i < 5; ++i) { tick(mode, 80); tick(up, 60); }
+  turn(up, 0.5f, 1.0f);
+  float mix = p.global[G_GLOBAL_MIX];
+  CHECK(mix > 0.99f && !c.processor_params().split_outputs,
+        "BLEND alone: dry/wet, the outputs stay stereo");
+  tick(load, 100);
+  ui.Paint(now, notes, 0.3f, &f);
+  CHECK(f.red[0] == 0 && f.red[1] == 0 && f.green[0] > 0 && f.green[3] > f.green[0],
+        "stereo: lights 1-3 glow green, 4 is on");
+  // Fully right already: a small turn is enough.
+  turn(load, 1.0f, 0.93f);
+  CHECK(c.processor_params().split_outputs, "LOAD + BLEND in the right half: split");
+  ui.Paint(now, notes, 0.3f, &f);
+  CHECK(f.red[0] > 0 && f.green[0] > 0 && f.red[1] > 0 && f.green[1] > 0 &&
+        f.red[2] == 0 && f.red[3] == 0 && f.green[3] > 0, "split: lights 1 and 2 orange");
+  turn(load, 0.93f, 0.5f);
+  CHECK(c.processor_params().split_outputs, "around noon it stays as it was");
+  turn(load, 0.5f, 0.4f);
+  CHECK(!c.processor_params().split_outputs, "left half: stereo");
+  turn(load, 0.4f, 0.7f);
+  tick(up, 200);
+  CHECK(c.processor_params().split_outputs && p.screen == SCREEN_FX && p.fx_page == 3 &&
+        p.global[G_GLOBAL_MIX] == mix, "split; the dry/wet has not moved");
+  turn(up, 0.7f, 0.0f);
+  CHECK(c.processor_params().split_outputs && p.global[G_GLOBAL_MIX] < 0.01f,
+        "BLEND alone: the effects level again");
+  PresetSlots slots;
+  State scratch;
+  slots.Init(NULL, &scratch);
+  tick(both, 100);
+  tick(up, 100);
+  CHECK(ui.TakeRequest() == UI_REQUEST_SAVE_PRESET, "FREEZE + LOAD: save");
+  slots.Save(ui.request_slot(), &p);
+  slots.Load(4, &p);
+  c.ReanchorKnobs();
+  tick(up, 10);
+  CHECK(!c.processor_params().split_outputs, "a factory preset: stereo");
+  slots.Load(0, &p);
+  c.ReanchorKnobs();
+  tick(up, 10);
+  CHECK(c.processor_params().split_outputs, "the saved slot: split again");
+}
+
 int main() {
   TestScales();
   TestGeneratorClock();
@@ -2622,6 +2856,7 @@ int main() {
   TestReleaseCurve();
   TestEchoLevelAndDuck();
   TestClockedEchoTime();
+  TestOutputs();
   printf("%d checks, %d failures\n", checks, failures);
   return failures ? 1 : 0;
 }
