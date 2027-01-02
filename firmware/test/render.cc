@@ -178,6 +178,11 @@ int main(int argc, char** argv) {
       rig.generator.Init(PresetSeed(n));
     }
     if (!strcmp(argv[i], "--presets")) presets = true;
+    if (!strcmp(argv[i], "--play")) {
+      // From the first step of the loops and chords, as MODE + LOAD starts it.
+      rig.generator.WaitForClock();
+      rig.generator.RequestPlayToggle();
+    }
     if (!strcmp(argv[i], "--delay-all")) {
       for (int l = 0; l < kNumLanes; ++l) rig.state.global[G_DELAY_SEND_1 + l] = 1.0f;
     }

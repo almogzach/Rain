@@ -2906,6 +2906,246 @@ static void TestOutputs() {
   CHECK(c.processor_params().split_outputs, "the saved slot: split again");
 }
 
+// Beta 20: SCALE steps 13-16, moving harmonies.
+struct PartNote { int ms; int note; float velocity; int gate; };
+
+static void RunParts(GeneratorParams* p, int blocks, uint32_t seed,
+                     std::vector<PartNote>* out, int clock_ms = 0) {
+  Generator g;
+  g.Init(seed);
+  if (clock_ms == 0) {
+    g.WaitForClock();        // as on the module: MODE + LOAD starts it
+    g.RequestPlayToggle();
+  }
+  for (int b = 0; b < blocks; ++b) {
+    p->clock_edge = clock_ms > 0 && (b % clock_ms) == 0;
+    NoteEvent e[kNumLanes];
+    g.Process(*p, e);
+    for (int l = 0; l < kNumLanes; ++l) {
+      if (!e[l].on) continue;
+      PartNote n = { b, static_cast<int>(e[l].note), e[l].velocity,
+                     static_cast<int>(e[l].gate) };
+      out[l].push_back(n);
+    }
+  }
+}
+
+static bool InLydian(int semitones, int shift) {
+  int pc = ((semitones - shift) % 12 + 12) % 12;
+  return pc == 0 || pc == 2 || pc == 4 || pc == 6 || pc == 7 || pc == 9 || pc == 11;
+}
+
+static void TestHarmony() {
+  // The chords.
+  bool rising = true, in_key = true;
+  int met = 0;
+  for (int s = kNumPlainScales; s < kNumScales; ++s) {
+    for (uint32_t tick = 0; tick < 1024; ++tick) {
+      Chord c;
+      ChordAt(s, tick, &c);
+      for (int i = 0; i < kChordNotes; ++i) {
+        if (i && c.note[i] <= c.note[i - 1]) rising = false;
+        if (!InLydian(c.note[i], c.shift)) in_key = false;
+      }
+      if (static_cast<int>(tick) < c.start || static_cast<int>(tick) >= c.start + c.length) rising = false;
+      if (c.note[5] - c.note[0] > 24) rising = false;
+      if (c.shift) ++met;
+    }
+  }
+  CHECK(rising, "six rising notes in each chord, at most two octaves");
+  CHECK(in_key, "every chord is in Lydian");
+  CHECK(met == 2 * 48, "the climax is a tone up (%d ticks)", met);
+  Chord c;
+  ChordAt(12, 0, &c);
+  const int8_t verse[6] = { 0, 4, 7, 9, 14, 18 };   // C E G A D F#
+  CHECK(memcmp(c.note, verse, 6) == 0, "verse opens on C+D, F# on top");
+  ChordAt(14, 16 * 16, &c);
+  CHECK(c.note[0] == -1 && c.shift == 2, "climax opens on Bm+A");
+  ChordAt(14, 16 * 19, &c);
+  CHECK(c.note[0] == -1 && c.shift == 0, "and closes on Bm+D, back home");
+
+  // Parts by rate.
+  int rates[4] = { 11, 3, 8, 6 };
+  CHECK(LanePart(0, rates) == PART_BASS && LanePart(1, rates) == PART_PAD &&
+        LanePart(2, rates) == PART_ARP && LanePart(3, rates) == PART_LEAD, "parts by rate");
+  rates[1] = rates[2] = rates[3] = 6;
+  CHECK(LanePart(1, rates) == PART_ARP && LanePart(2, rates) == PART_LEAD &&
+        LanePart(3, rates) == PART_PAD, "equal rates: in lane order");
+
+  // The notes, on a 250 ms clock (8ths at 120 BPM).
+  GeneratorParams p = BaseParams();
+  int rate[4] = { 6, 8, 6, 3 };
+  for (int l = 0; l < kNumLanes; ++l) {
+    p.lane[l].density = 1.0f;
+    p.lane[l].rate = rate[l];
+  }
+  p.gate = 1.0f;
+  for (int s = kNumPlainScales; s < kNumScales; ++s) {
+    p.scale = s;
+    std::vector<PartNote> n[kNumLanes];
+    RunParts(&p, 134000, 77, n, 250);
+    bool key = true, held = true, top = true, loud = true, rub = true, beat = true;
+    bool moved = false;
+    // Notes start on the first clock edge the generator counts.
+    for (int l = 0; l < kNumLanes; ++l) {
+      CHECK(n[l].size() > 50, "scale %d lane %d plays (%d)", s + 1, l + 1,
+            static_cast<int>(n[l].size()));
+      for (size_t i = 0; i < n[l].size(); ++i) {
+        // The chord at that time; the first two seconds lock on to the clock.
+        const PartNote& x = n[l][i];
+        if (x.ms < 2000) continue;
+        int offset = 0;
+        static int s_offset;
+        if (l == 1 && !moved) {
+          // Anchor: the generator's tick count lags the clock by a constant.
+          s_offset = -1;
+          for (int o = 0; o < 32 && s_offset < 0; ++o) {
+            bool all = true;
+            for (size_t j = i; j < n[1].size() && j < i + 200; ++j) {
+              Chord d;
+              ChordAt(s, (n[1][j].ms + 2) / 250 + o, &d);
+              bool in = false;
+              for (int k = 0; k < 6; ++k) in = in || n[1][j].note == 60 + d.note[k];
+              all = all && in;
+            }
+            if (all) s_offset = o;
+          }
+          moved = true;
+          CHECK(s_offset >= 0, "scale %d: the arpeggio plays the chords' notes", s + 1);
+        }
+        if (l != 1) continue;
+        offset = s_offset;
+        Chord d;
+        int tick = (x.ms + 2) / 250 + offset;
+        ChordAt(s, tick, &d);
+        int half = ((x.ms + 2) % 250) >= 120 ? 1 : 0;
+        int index = (tick - d.start) * 2 + half;
+        if (x.note != 60 + d.note[5 - index % 6]) top = false;
+        if ((index % 6 == 0) != (x.velocity > 0.9f)) loud = false;
+        // The other lanes near this moment.
+        for (int m = 0; m < kNumLanes; ++m) {
+          if (m == 1) continue;
+          for (size_t j = 0; j < n[m].size(); ++j) {
+            if (abs(n[m][j].ms - x.ms) > 3) continue;
+            int o = n[m][j].note - 60;
+            if (!InLydian(o, d.shift)) key = false;
+            int over = ((o - d.note[0]) % 12 + 12) % 12;
+            if (m == 2 && (over == 6 || over == 1)) rub = false;
+            bool in = false;
+            for (int k = 0; k < 6; ++k) in = in || (o - d.note[k]) % 12 == 0;
+            if (m == 2 && (tick & 1) == 0 && !half && !in) beat = false;
+            // (MACHINE: the bass runs a tick behind.)
+            if (m != 2 && !in && !(s == 15 && m == 0)) beat = false;
+            int ticks_left = d.start + d.length - tick;
+            if (n[m][j].gate > ticks_left * 250 + 5) held = false;
+          }
+        }
+      }
+    }
+    CHECK(top, "scale %d: top note first, down the chord from each chord's start", s + 1);
+    CHECK(loud, "scale %d: the top note is the loudest", s + 1);
+    CHECK(key, "scale %d: every note in key", s + 1);
+    CHECK(rub, "scale %d: no lead tritone or semitone over the bass", s + 1);
+    CHECK(beat, "scale %d: chord notes on the beat, and always in bass and pad", s + 1);
+    CHECK(held, "scale %d: no note held into the next chord", s + 1);
+  }
+
+  // MACHINE: the bass a tick after the chord, on its root.
+  p.scale = 15;
+  p.lane[0].rate = 1;   // one step a bar
+  p.lane[0].range = 0.0f;
+  p.tempo = 0.5f;
+  std::vector<PartNote> n[kNumLanes];
+  RunParts(&p, 60000, 5, n);
+  float tick = 30000.0f / (30.0f * sqrtf(6.0f));
+  bool late = n[0].size() > 10;
+  for (size_t i = 0; i < n[0].size(); ++i) {
+    Chord d;
+    ChordAt(15, static_cast<uint32_t>(8 * i), &d);
+    if (fabsf(n[0][i].ms - (8.0f * i + 1.0f) * tick) > 4.0f) late = false;
+    if (n[0][i].note != 60 + d.note[0]) late = false;
+  }
+  CHECK(late, "machine: the bass comes in an 8th after the chord, on its root");
+
+  // The bass marks every chord, however low its density; lanes off stay off.
+  p = BaseParams();
+  p.scale = 12;
+  p.lane[0].density = 0.05f;
+  p.lane[0].rate = 6;
+  std::vector<PartNote> q[kNumLanes];
+  RunParts(&p, 64000, 5, q);
+  CHECK(q[0].size() >= 64000 / (16 * tick) - 1, "the bass plays every chord (%d)",
+        static_cast<int>(q[0].size()));
+  CHECK(q[1].empty() && q[2].empty() && q[3].empty(), "lanes off stay off");
+
+  // STEPS past noon: triad A alone.
+  p.lane[1].density = p.lane[2].density = 1.0f;
+  p.lane[1].rate = 8;
+  p.steps = 0.7f;
+  std::vector<PartNote> t[kNumLanes];
+  RunParts(&p, 20000, 5, t);
+  bool plain = true;
+  for (size_t i = 0; i < t[1].size(); ++i) {
+    Chord d;
+    ChordAt(12, static_cast<uint32_t>((t[1][i].ms + 3) / tick), &d);
+    int o = t[1][i].note - 60;
+    plain = plain && (o == d.note[0] || o == d.note[1] || o == d.note[2]);
+  }
+  CHECK(plain, "STEPS past noon: one plain triad at a time");
+
+  // Saves: an older slot keeps its scale, a new one its progression.
+  State s, u;
+  DefaultState(&s);
+  Record r;
+  bool same = true;
+  for (int b = 0; b < 256; ++b) {
+    PackRecord(s, &r);
+    r.global[G_SCALE] = b;
+    r.global[47] = 0;
+    int old = static_cast<int>(b / 255.0f * 12);
+    if (old > 11) old = 11;
+    same = same && UnpackRecord(r, &u) &&
+        static_cast<int>(u.global[G_SCALE] * kNumScales) == old;
+  }
+  CHECK(same, "a beta 19 save keeps its scale");
+  for (int i = 0; i < kNumScales; ++i) {
+    s.global[G_SCALE] = StepValue(i, kNumScales);
+    for (int k = 0; k < 3; ++k) { PackRecord(s, &r); UnpackRecord(r, &s); }
+    CHECK(static_cast<int>(s.global[G_SCALE] * kNumScales) == i, "scale %d survives saves", i + 1);
+  }
+
+  // The panel: red screen, POSITION, the step lights.
+  State v;
+  Controls k;
+  Ui ui;
+  RawInputs raw;
+  CalibrationData cal;
+  BrowseRig(&v, &k, &ui, &raw, &cal);
+  v.screen = SCREEN_GENERATOR;
+  uint32_t now = 0;
+  const bool up[SWITCH_LAST] = { false, false, false };
+  LedFrame f;
+  uint32_t at[kNumLanes] = { 0, 0, 0, 0 };
+  int seen = 0;
+  for (int b = -900; b <= 600; ++b) {
+    float x = b < -500 ? 0.5f : b < 0 ? -b / 1000.0f : b / 590.0f;
+    SetKnob(&raw, KNOB_POSITION, x > 1.0f ? 1.0f : x);
+    for (int i = 0; i < 2; ++i) { ui.Tick(now++, up); k.Process(raw); }
+    if (b < 10) continue;
+    int scale = k.generator_params().scale;
+    ui.Paint(now, at, 0.0f, &f);
+    bool ok = true;
+    for (int i = 0; i < 4; ++i) {
+      bool red = scale >= 12 ? i != scale - 12 : (i == (scale & 3) && scale >= 4);
+      bool green = scale >= 12 ? i == scale - 12 : (i == (scale & 3) && scale < 8);
+      ok = ok && (f.red[i] > 0) == red && (f.green[i] > 0) == green;
+    }
+    if (ok) seen |= 1 << scale;
+    else CHECK(false, "scale %d: its step light", scale + 1);
+  }
+  CHECK((seen & 0xfffe) == 0xfffe, "each scale step shows its own light (%x)", seen);
+}
+
 int main() {
   TestScales();
   TestGeneratorClock();
@@ -2943,6 +3183,7 @@ int main() {
   TestEchoLevelAndDuck();
   TestClockedEchoTime();
   TestOutputs();
+  TestHarmony();
   printf("%d checks, %d failures\n", checks, failures);
   return failures ? 1 : 0;
 }

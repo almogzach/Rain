@@ -91,6 +91,7 @@ void PackRecord(const State& s, Record* r) {
   for (int g = 0; g < kNumSavedGlobals; ++g) {
     r->global[g] = ToByte(s.global[g]);
   }
+  r->global[kRecordScales] = kNumScales;
 }
 
 bool UnpackRecord(const Record& r, State* s) {
@@ -127,6 +128,14 @@ bool UnpackRecord(const Record& r, State* s) {
   }
   for (int g = 0; g < kNumSavedGlobals; ++g) {
     s->global[g] = static_cast<float>(r.global[g]) / 255.0f;
+  }
+  // Saved with another number of scales: the same scale's new position.
+  const int scales = r.global[kRecordScales] ? r.global[kRecordScales] : 12;
+  if (scales != kNumScales) {
+    int scale = static_cast<int>(s->global[G_SCALE] * scales);
+    CONSTRAIN(scale, 0, scales - 1);
+    CONSTRAIN(scale, 0, kNumScales - 1);
+    s->global[G_SCALE] = StepValue(scale, kNumScales);
   }
   State defaults;
   DefaultState(&defaults);

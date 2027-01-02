@@ -191,7 +191,8 @@ const PresetDef kPresets[kNumPresets] = {
     false },
 };
 
-const int kScaleSize[kNumScales] = { 7, 7, 7, 7, 7, 7, 7, 5, 5, 7, 5, 6 };
+const int kScaleSize[kNumScales] = { 7, 7, 7, 7, 7, 7, 7, 5, 5, 7, 5, 6,
+                                     7, 7, 7, 7 };
 
 inline float Clamp01(float x) {
   return x < 0.0f ? 0.0f : (x > 1.0f ? 1.0f : x);

@@ -23,7 +23,7 @@ struct Scale {
 // The notes kept by STEPS (0 = the whole scale .. 1 = the root only), sorted
 // upwards. Returns the number of notes (1..7).
 inline int ActiveNotes(int scale, float steps, int8_t* out) {
-  static const Scale kScales[kNumScales] = {
+  static const Scale kScales[kNumPlainScales] = {
     { 7, { 0, 7, 4, 2, 9, 11, 5 } },   // Major (Ionian)
     { 7, { 0, 7, 3, 10, 2, 9, 5 } },   // Dorian
     { 7, { 0, 7, 3, 1, 10, 8, 5 } },   // Phrygian
@@ -37,7 +37,7 @@ inline int ActiveNotes(int scale, float steps, int8_t* out) {
     { 5, { 0, 7, 5, 1, 10 } },         // In-sen
     { 6, { 0, 4, 8, 2, 6, 10 } },      // Whole tone
   };
-  CONSTRAIN(scale, 0, kNumScales - 1);
+  CONSTRAIN(scale, 0, kNumPlainScales - 1);
   const Scale& s = kScales[scale];
   CONSTRAIN(steps, 0.0f, 1.0f);
   // Whole scale for the first fifth of the travel, the root alone for the

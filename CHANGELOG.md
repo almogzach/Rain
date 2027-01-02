@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.1 beta 20
+
+- **Moving chords.** The SCALE knob (red screen, POSITION) has four new steps past the 12 scales, with the chords of Zach's "Crooked Sun": two triads at a time, in Lydian.
+  - **13 Verse** and **14 Chorus**: four chords, two bars each.
+  - **15 Song**: 64 bars of verses, choruses, a climax a tone up and a coda, then again.
+  - **16 Machine**: one chord a bar from a loop of 7 triads against a loop of 11; the bass comes in an 8th after each chord.
+- **The lanes take parts there.** Lane 1 is the bass. Of lanes 2 to 4, the fastest plays the chord's six notes from the top down, top note loudest; the slowest is a pad; the other one is a lead picked from the arpeggio's top three notes.
+- A bar is 8 ticks: 8th notes at TRIG, or 16ths with the clock ratio at ÷2.
+- **Their lights:** one green light among three red ones.
+- The 12 scales and the factory presets sound exactly as in beta 19. Saved slots keep their scale, although the knob has more steps. Slots saved on beta 20 can play the wrong scale if you go back to an older beta.
+
 ## v0.1 beta 19
 
 - **Hold MODE for 1.5 s to go straight to the master page** (fourth green page, the lane volumes), from any screen. It opens while MODE is still held. Turning a knob, or CV at POSITION or DENSITY, does not cancel the hold.

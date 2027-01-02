@@ -8,6 +8,9 @@
 // locked at noon: the same loop of LENGTH steps repeats), above noon it
 // shuffles the locked values.
 //
+// SCALE steps 13-16 (beta 20) are moving harmonies (harmony.h) instead of a
+// scale: the lanes play the bass, an arpeggio, a lead and a pad of its chords.
+//
 // Play and stop (beta 8): MODE + LOAD stops and starts the notes. A clock at
 // TRIG also starts them, from its first pulse, and they stop when it stops;
 // only MODE + LOAD starts the internal tempo. Stopped by hand, the generator
@@ -21,6 +24,7 @@
 
 #include "stmlib/stmlib.h"
 
+#include "rain/harmony.h"
 #include "rain/rain_params.h"
 
 namespace rain {
@@ -142,6 +146,11 @@ class Generator {
   Entry Draw(int lane, uint32_t step, const GeneratorParams& p);
   void MakeNote(int lane, const Entry& e, const GeneratorParams& p,
                 float step_ms, NoteEvent* event);
+  // The same under a moving harmony: the lane's part of the chord.
+  void MakePartNote(int lane, uint64_t step, int num, int den, const Entry& e,
+                    const GeneratorParams& p, float step_ms, NoteEvent* event);
+  void FinishNote(int lane, const Entry& e, const GeneratorParams& p,
+                  float note, float gate, NoteEvent* event);
 
   uint32_t rng_;
   volatile bool reseed_;
@@ -153,6 +162,7 @@ class Generator {
   bool wait_for_clock_;   // stopped, and a clock starts it (not after a stop
                           // by hand)
   bool wait_for_edge_;    // started by hand under a clock: from its next pulse
+  int last_lead_;         // semitones from the root
   bool first_step_[kNumLanes];  // just started: the current step plays too
 
   // Clock: an integer tick count plus the phase within the tick.

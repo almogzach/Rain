@@ -63,7 +63,7 @@ enum LaneParam {
 // (green screens, as in Overcast).
 enum GlobalParam {
   // Generator (red).
-  G_SCALE,          // POSITION: 12 scales
+  G_SCALE,          // POSITION: 12 scales, 4 progressions
   G_LOCK,           // SIZE: DEJA VU: random .. locked (noon) .. shuffled
   G_STEPS,          // DENSITY: thins the scale to its strongest notes
   G_LENGTH,         // TEXTURE: loop length (12 steps, 1..16)
@@ -164,7 +164,9 @@ enum Layer {
 
 const int kNumFxPages = 4;
 const int kNumKnobs = KNOB_LAST;
-const int kNumScales = 12;
+const int kNumPlainScales = 12;
+// Steps of the SCALE knob: the scales, then four moving harmonies (harmony.h).
+const int kNumScales = 16;
 const int kNumRates = 12;
 const int kNumRegisters = 5;
 const int kNumLengths = 12;

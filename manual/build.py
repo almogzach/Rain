@@ -8,8 +8,8 @@ import html, json, os, random, re, datetime
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'project')
 os.makedirs(OUT, exist_ok=True)
 
-VER = 'v0.1 beta 19'
-NPAGES = 14
+VER = 'v0.1 beta 20'
+NPAGES = 15
 GREEN, ORANGE, RED = '#2F9E61', '#D9822B', '#D64545'
 TINT = {GREEN: '#DDEFE4', ORANGE: '#F6E3CF', RED: '#F7DEDB'}
 GROUP = [GREEN, ORANGE, RED]
@@ -202,7 +202,7 @@ rain_svg = ('<svg aria-hidden="true" width="794" height="680" viewBox="0 0 794 6
 toc = ['The panel', 'Lanes', 'DX7 voices', 'The generator', 'Scales', 'Presets', 'Delay and chorus',
        'Reverb and sends', 'Master and outputs', 'Split outputs',
        'Every control: lanes, generator', 'Every control: effects', 'Buttons, jacks and lights',
-       'Flashing and first steps']
+       'Flashing and first steps', 'Moving chords']
 toc_html = ''.join('<div><span style="font-weight: 700; display: inline-block; width: 22px">%d</span>%s</div>' % (i + 1, t)
                    for i, t in enumerate(toc))
 cover = ('<div style="position: relative; width: 794px; height: 1123px; box-sizing: border-box; padding: 52px 56px; background: #FBFAF7; color: #1c1b19; font-family: Inter, system-ui, sans-serif; overflow: hidden">\n'
@@ -354,7 +354,7 @@ pages['Voices.dc.html'] = ('3 · DX7 voices', page('Rain manual: DX7 voices', p3
 # ---------------------------------------------------------------- 4 generator
 R = RED
 gen_box = panel_box(R, [
-    knob(56, KRED, 'Position', 'Scale', '12 scales: page 5', 'Tempo / clock ratio', R),
+    knob(56, KRED, 'Position', 'Scale', 'scales: page 5 · chords: 15', 'Tempo / clock ratio', R),
     knob(56, KTEAL, 'Size', 'Lock', 'random · locked · shuffled', 'Dynamics', R),
     PITCH()], [
     knob(38, KRED, 'In gain', None, 'Audio input level'),
@@ -460,7 +460,7 @@ key_boxes = boxes('<b>The key.</b> PITCH moves the root in semitones, ±2 octave
                   '<b>Playing with others.</b> Give a quantizer, Rings\' sequencer or a keyboard the same scale and root, and send the same transpose CV to Rain\'s V/OCT, so everything changes key together.')
 
 p4 = frame('Rain %s · red screen' % VER, 5,
-           heading('Scales', 'On the red screen, POSITION picks one of 12 scales. While you turn it the lights show the step: which light is the place in its group, the colour is the group (green 1–4, orange 5–8, red 9–12).')
+           heading('Scales', 'On the red screen, POSITION picks one of 12 scales. The lights show the step as you turn: green 1–4, orange 5–8, red 9–12. Steps 13–16, one green light among red ones, are moving chords: page 15.')
            + '<div style="display: flex; flex-direction: column; gap: 0">%s%s</div>' % (scale_head, ''.join(rows))
            + legend + steps_block + key_boxes, gap=12)
 pages['Scales.dc.html'] = ('5 · Scales', page('Rain manual: scales', p4))
@@ -734,7 +734,7 @@ lanes_rows = [
     ('Blend', 'Sound', 'Which of the 13 sounds this lane plays.', True),
 ]
 gen_rows = [
-    ('Position', 'Scale', 'Which of the 12 scales the notes come from (page 5).', False),
+    ('Position', 'Scale', 'One of 12 scales (page 5). The last four steps: moving chords (page 15).', False),
     ('Position', 'Tempo', 'No clock: 30–180 BPM. With a clock at TRIG: ÷4 to ×4 of it.', True),
     ('Size', 'Lock', 'Left: always new notes. Noon: the loop repeats. Right: shuffled.', False),
     ('Size', 'Dynamics', 'How much loudness varies from note to note. Left: all equal.', True),
@@ -849,7 +849,7 @@ flash = ('<div style="display: flex; flex-direction: column"><div style="border-
     fstep(1, 'Cable from a phone or computer to <b>IN L</b>; no Bluetooth, no EQ, notifications off. Play the WAV file itself, not a copy from a chat app.'),
     fstep(2, '<b>Set the level:</b> hold <b>MODE</b> at power-on and play the WAV. Turn the volume for <b>green, green, orange</b>, no red. Power off.', [G, G, O, None]),
     fstep(3, 'Hold <b>FREEZE</b> at power-on. The FREEZE light blinks: waiting (no level shown until data arrives).'),
-    fstep(4, 'Play <b>Rain v0.1-beta19 firmware.wav</b> (2½ min) from the start, same volume.', [G, G, O, None]),
+    fstep(4, 'Play <b>Rain v0.1-beta20 firmware.wav</b> (2½ min) from the start, same volume.', [G, G, O, None]),
     fstep(5, 'The module restarts by itself: a <b>red fill, then green flashes</b> = Rain is in.', [G, G, G, G]),
     fstep('!', 'Four <b>red</b> blinks = a packet was lost (level, noise or a glitch). Press FREEZE, check the level, play again from the start.', [R, R, R, R], bad=True),
 ]))
@@ -879,10 +879,40 @@ p8 = frame('Rain %s · getting started' % VER, 14,
            heading('Flashing and first steps') + flash + after + two(first, '<div style="display: flex; flex-direction: column; gap: 12px">%s%s</div>' % (cal, back)) + rings + cpu, gap=9)
 pages['Flashing.dc.html'] = ('14 · Flashing and first steps', page('Rain manual: flashing and first steps', p8))
 
+# ---------------------------------------------------------------- 15 moving chords
+def chord_leds(i):
+    return '<div style="display: flex; gap: 3px; padding-top: 3px">%s</div>' % leds([G if k == i else R for k in range(4)], 11)
+prog = table('44px 78px 96px minmax(0, 1fr)', ['Step', 'Lights', 'Name', 'Chords, from C, two bars each'], [
+    ['13', chord_leds(0), '<b>Verse</b>', 'C+D · Em+D · Am+G · Bm+D'],
+    ['14', chord_leds(1), '<b>Chorus</b>', 'Am+G · C+D · G+D · Em+Bm'],
+    ['15', chord_leds(2), '<b>Song</b>', '64 bars: verse, verse, chorus, verse, climax, verse, chorus, coda. The climax is a tone up (Bm+A · D+E · A+E) and comes home on Bm+D. The coda is C+D · Am+G · G+D · C+G.'],
+    ['16', chord_leds(3), '<b>Machine</b>', 'One chord a bar. A loop of 7 triads runs under a loop of 11, so the pairs only repeat after 77 bars. The bass answers an 8th note after each chord.'],
+])
+parts = table('74px 210px minmax(0, 1fr)', ['Part', 'Which lane', 'What it plays'], [
+    ['Bass', 'Lane 1', 'The root of the lower triad, every time the chord changes. RANGE adds its fifth and octave.'],
+    ['Arp', 'The fastest of lanes 2–4', 'The six notes of both triads, from the top down, top note loudest. Six notes against 16 steps, so it pulls against the beat. DENSITY fills in the notes under the top one; RANGE sets how many there are, all six from noon.'],
+    ['Lead', 'The one in between', 'One of the top three notes of the arp, an octave down, with steps in between off the beat. RANGE left: only the top note.'],
+    ['Pad', 'The slowest', 'Slow notes from the whole chord. RANGE: how far they wander.'],
+])
+mc_first = ''.join('<div><b>%d.</b> %s</div>' % (i + 1, t) for i, t in enumerate([
+    'Hold <b>FREEZE</b>, turn POSITION to preset 7, let go. Any preset works.',
+    'Tap <b>MODE</b> for the red screen and turn <b>POSITION</b> fully right (Machine), then back one step (Song).',
+    'Press <b>MODE + LOAD</b> to stop, and again to start the song from its first bar.',
+    'For a fuller arp, turn up POSITION (density) on its lane. To keep a melody, set LOCK to noon.']))
+mc_notes = boxes('<b>The bar.</b> A bar is 8 ticks. Without a clock a tick is an 8th note. With a clock at TRIG, send 8th notes, or send 16ths and set the ratio (LOAD + POSITION) to ÷2.',
+                 '<b>Still yours.</b> PITCH and V/OCT move all the chords. STEPS past noon leaves only the lower triad. LOCK, FREEZE, jitter, dynamics and gate work as on the scales. No note is held into the next chord.')
+p15 = frame('Rain %s · red screen' % VER, 15,
+            heading('Moving chords', 'The last four steps of the SCALE knob are not scales. They move through chords, two triads at a time, and give each lane a part. The notes come from the Lydian scale.')
+            + prog + '<div class="h2">The parts</div>' + parts
+            + '<div class="s">The parts follow the lanes\' rates (LOAD + POSITION on a lane), so changing a rate can swap them. With equal rates, the lower lane counts as the faster one.</div>'
+            + '<div class="h2">Try it</div><div class="box" style="font-size: 13px; line-height: 19px; display: flex; flex-direction: column; gap: 4px">%s</div>' % mc_first
+            + mc_notes, gap=14)
+pages['Chords.dc.html'] = ('15 · Moving chords', page('Rain manual: moving chords', p15))
+
 # ---------------------------------------------------------------- canvas.json
 order = ['Cover.dc.html', 'Main.dc.html', 'Lanes.dc.html', 'Voices.dc.html', 'Generator.dc.html', 'Scales.dc.html',
          'Presets.dc.html', 'Effects1.dc.html', 'Effects2.dc.html', 'Master.dc.html', 'Outputs.dc.html', 'Controls1.dc.html', 'Controls2.dc.html',
-         'Reference.dc.html', 'Flashing.dc.html']
+         'Reference.dc.html', 'Flashing.dc.html', 'Chords.dc.html']
 # The cover to the left, then four pages to a row.
 pos = {n: (-874, 0) if i == 0 else (874 * ((i - 1) % 4), 1243 * ((i - 1) // 4)) for i, n in enumerate(order)}
 index_path = os.path.join(OUT, 'canvas.json')

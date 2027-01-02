@@ -73,6 +73,9 @@ const int kRecordSounds = 11;
 // Which curve RELEASE was saved on, a spare byte up to beta 13: 0 = the plain
 // exponential, 1 = kReleaseCurve (dsp/lane.h). Raise it if the curve changes.
 const uint8_t kRecordReleaseCurve = 1;
+// Global byte 47: how many steps SCALE had when saved (it is stored as a knob
+// position). 0 (saves up to beta 19) = 12.
+const int kRecordScales = 47;
 const int kNumSavedGlobals = G_LANE_VOLUME_1;  // the rest is in global[]
 
 struct Record {
@@ -91,7 +94,7 @@ static_assert(sizeof(Record) == 104, "record size");
 static_assert(LANE_PARAM_LAST <= kRecordVolume, "lane record too small");
 static_assert(G_LAST == G_LANE_VOLUME_1 + kNumLanes + 1 && G_LAST == G_OUTPUTS + 1,
               "volumes, then outputs, come last");
-static_assert(kNumSavedGlobals <= 48, "global record too small");
+static_assert(kNumSavedGlobals <= kRecordScales, "global record too small");
 
 void PackRecord(const State& s, Record* r);
 // False if the record is not ours (Overcast's, older, garbage).

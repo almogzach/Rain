@@ -67,7 +67,7 @@ Sounds 10–13 are Rain's own banks (`dsp/rain_banks.*`, voices in `dsp/banks/RE
 
 | Knob | Turn | LOAD held + turn |
 |---|---|---|
-| POSITION | Scale (12) | Tempo: internal 30–180 BPM, or the external clock's ratio ÷4 … ×4 (noon ×1) |
+| POSITION | Scale (12), moving harmonies (4) | Tempo: internal 30–180 BPM, or the external clock's ratio ÷4 … ×4 (noon ×1) |
 | SIZE | Lock: random … locked (noon) … shuffled | Dynamics: random loudness per note |
 | DENSITY | Steps: thins the scale to its strongest notes, down to the root | Gate: note length (part of the lane's step) |
 | TEXTURE | Loop length: 1 2 3 4 5 6 7 8 10 12 14 16 | Scatter: random stereo position per note |
@@ -89,6 +89,13 @@ The scales, in knob order (notes shown from C; the step light is green for 1–4
 | 10 | Hijaz | C D♭ E F G A♭ B♭ | C G E D♭ A♭ B♭ F |
 | 11 | In-sen | C D♭ F G B♭ | C G F D♭ B♭ |
 | 12 | Whole tone | C D E F♯ G♯ A♯ | C E G♯ D F♯ A♯ |
+
+**Moving harmonies (beta 20, `harmony.h`):** SCALE has 16 steps; 13-16 are progressions of polychords (triad A, then triad B in close position above its fifth) in Lydian, taken from Zach's "Crooked Sun": 13 Verse, 14 Chorus (2 bars a chord), 15 Song (V V C V climax V C coda, 64 bars, the climax +2 semitones), 16 Machine (1 bar a chord, 7 triads x 11 triads; those two sequences are our own). A bar is 8 ticks after the clock ratio. Step lights: one green among red.
+
+- `LanePart()`: lane 1 bass; lanes 2-4 by rate: fastest arp, middle lead, slowest pad (ties: lower lane faster).
+- Arp: top down from each chord's start, top note always and at full velocity, the others x0.4 and at twice the density's chance. Lead: one of the top three an octave down, no tritone or semitone over the bass root; off the beat, a scale step towards the next pick with a chance of RANGE. Bass: root on each chord change. Gates end with the chord.
+- Machine delays lane 1 by one tick. STEPS >= 0.5: triad A alone.
+- Saves: global byte 47 = number of SCALE steps (0 = 12), converted on load like the sounds.
 
 STEPS keeps the whole scale over the first fifth of its travel, then drops notes from the right of the last column, down to the root alone over the last tenth.
 

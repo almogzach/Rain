@@ -307,7 +307,12 @@ bool Ui::PaintStep(uint32_t now, LedFrame* frame) const {
   if (!on_screen) return false;
   int index = controls_->StepIndex(param);
   if (index < 0) return false;
-  if (index >= 12) {
+  if (param == kGlobalBase + G_SCALE && index >= kNumPlainScales) {
+    // The progressions: one green light among red ones.
+    for (int i = 0; i < 4; ++i) {
+      SetColor(frame, i, i == index - kNumPlainScales ? 0 : 2, brightness_);
+    }
+  } else if (index >= 12) {
     // Step 13 (the last sound): all four lights red.
     for (int i = 0; i < 4; ++i) SetColor(frame, i, 2, brightness_);
   } else {
